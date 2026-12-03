@@ -4,6 +4,8 @@
 // - 자료(새로 받는 표 없음, SQL 없음): 지수·ETF = hist_series(10년, KIS) · 종목 = stk_daily(1년) · 그 밖 = price_daily(환율·금리·원자재 약 5~6달, 코스피 등 1년) · 종목·ETF 오늘 값 = live_quotes(LIVEQ)
 // - 보여 주는 것: ① 기간 [1달|3달|6달|1년|3년] ② 처음을 100 으로 맞춘 선 그래프(금리는 % 가 아니라 %p 라 그래프 대신 표) ③ 표: 기간 수익률·보통 하루 움직임·가장 크게 빠졌던 폭·기간 중 위치·지금 값
 //   ④ 같이 움직이는 정도(하루 움직임 상관계수, 겹치는 날 15일 이상) ⑤ 한눈에 정리(규칙 문장 — 가장 많이 오른 것·덜 흔들린 것·반대로 움직인 짝) ⑥ 최근 24시간 관련 뉴스 수·AI 예측(내일·1주·1달, AINOTE)
+// - 🏠 부동산 지수(2026-12-03 사용자 "비교 탭에 부동산 지수도"): re_monthly_stats(매매)·re_rent_monthly(신규 전세) 시·구 ㎡당 중간값을 처음 3달 거래 수로 고정 가중한 달 값(평당), 신고 다 모인 달(이번·지난달 빼고)까지.
+//   달 값이라 같이 움직이는 정도는 달 단위(8달 이상)로 셈, 흔들림은 "한 달" 기준이라 하루 값 상품과 비교에서 뺌
 // - 투자 권유 아님(과거 움직임일 뿐 앞으로를 보장하지 않음) — 화면에 늘 적음
 (() => {
   if (typeof db === "undefined" || typeof el !== "function" || typeof showTab !== "function" || typeof $ !== "function") return;
@@ -17,7 +19,7 @@
     ko: { tab: "비교", head: "📊 상품 비교", pick: "비교할 상품 (최대 5개)", add: "＋ 상품 더하기", close: "닫기", search: "종목·ETF 이름 찾기 (예: 삼성전자, 반도체)", max: "5개까지 고를 수 있어요 — 하나를 빼고 더하세요.",
       loading: "불러오는 중…", none: "비교할 상품을 2개 이상 골라 주세요.", chart: "처음 값을 100 으로 맞춘 움직임", rateNote: "금리는 % 가 아니라 %p(포인트)로 움직여서 그래프 대신 표에서 봐요.",
       cols: ["상품", "지금 값", "기간 수익률", "보통 하루 움직임", "가장 크게 빠졌던 폭", "기간 중 위치", "최근 24시간 뉴스", "AI 예측"],
-      corr: "같이 움직이는 정도 (하루 움직임 상관계수)", corrHow: "+1 에 가까우면 같이 오르내리고, 0 이면 따로, −1 에 가까우면 반대로 움직였다는 뜻. 겹치는 날이 15일 안 되면 –.",
+      corr: "같이 움직이는 정도 (하루 움직임 상관계수)", corrHow: "+1 에 가까우면 같이 오르내리고, 0 이면 따로, −1 에 가까우면 반대로 움직였다는 뜻. 겹치는 날이 15일 안 되면 –. 🏠 부동산이 끼면 달 단위(같은 달 8달 이상, 1년보다 긴 기간에서)로 셈.",
       sum: "🧾 한눈에 정리", warn: "⚠ 지난 움직임을 나란히 놓은 것이지 앞으로를 보장하지 않아요. 투자 권유가 아니에요.", from: d => `자료 ${d}부터` },
     en: { tab: "Compare", head: "📊 Compare", pick: "Items to compare (up to 5)", add: "+ Add item", close: "Close", search: "Search stocks/ETFs", max: "Up to 5 — remove one first.",
       loading: "Loading…", none: "Pick at least 2 items.", chart: "Moves indexed to 100 at start", rateNote: "Rates move in %p, so they are in the table instead of the chart.",
@@ -39,6 +41,14 @@
     ["🛢 원자재·금", ["WTI", "BRENT", "HENRYHUB", "KRXGOLD", "XAUTKRW"]],
     ["🪙 코인", ["BTCKRW", "ETHKRW"]],
   ];
+  // 🏠 부동산(달 값) — id re:종류:집:시도(11 서울·41 경기)
+  const RE_ITEMS = [
+    ["re:sale:apt:11", "서울 아파트"], ["re:sale:apt:41", "경기 아파트"], ["re:jeonse:apt:11", "서울 아파트 전세"], ["re:jeonse:apt:41", "경기 아파트 전세"],
+    ["re:sale:villa:11", "서울 빌라"], ["re:sale:villa:41", "경기 빌라"], ["re:sale:offi:11", "서울 오피스텔"], ["re:sale:offi:41", "경기 오피스텔"],
+  ];
+  const RE_NAME = new Map(RE_ITEMS);
+  const RE_KIND_RE = { apt: /아파트|집값|주택|부동산|재건축|매매/, villa: /빌라|다세대|연립/, offi: /오피스텔/ };
+  const RE_AREA_RE = { 11: /서울|강남|수도권/, 41: /경기|수도권|분당|판교|동탄|수원|용인|고양|성남|화성/ };
   const HIST_IDX = new Set(["KOSPI", "KOSDAQ", "KOSPI200"]);
   const PERIODS = [[30, "1달"], [91, "3달"], [182, "6달"], [365, "1년"], [1095, "3년"]];
   // 최근 24시간 관련 뉴스: 시세 품목은 제목 낱말, 종목은 이름, ETF 는 뉴스 주제(ETFX.themesOf)
@@ -95,6 +105,7 @@
   const liveName = c => (typeof LIVEQ !== "undefined" && LIVEQ.get?.(c)?.name) || c;   // 목록에서 빠진 종목·ETF 는 당일 시세 이름으로
   function info(id) {
     const [k, c] = id.split(":");
+    if (k === "re") { const [, tp, kd, ar] = id.split(":"); return { id, kind: k, code: c, tp, kd, ar, monthly: true, name: RE_NAME.get(id) || id, unit: "평당 만원" }; }
     if (k === "px") { const u = latest?.get(c)?.unit; return { id, kind: k, code: c, name: symName(c), rate: u === "%", unit: u }; }
     if (k === "stk") { const s = stkList?.find(x => x.code === c); return { id, kind: k, code: c, name: s?.name || liveName(c), unit: "KRW" }; }
     const e = etfList?.find(x => x.code === c); return { id, kind: k, code: c, name: e?.name || liveName(c), themes: e?.themes || [], unit: "KRW" };
@@ -110,6 +121,7 @@
     const p = (async () => {
       const [k, code] = id.split(":"), since = kst(Date.now() - 3 * 365.25 * DAY);
       let pts = [];
+      if (k === "re") return reSeries(id);
       if ((k === "px" && HIST_IDX.has(code)) || k === "etf") {
         const r = await db.from("hist_series").select("d,c").eq("code", code).maybeSingle();
         if (!r.error && r.data?.d?.length) pts = r.data.d.map((d, i) => ({ d: ymd(d), v: Number(r.data.c[i]) }));
@@ -137,6 +149,46 @@
     return p;
   }
 
+  // 부동산 달 값: 시·구마다 "그달 ㎡당 ÷ 처음 3달 평균"을 처음 3달 거래 수로 고정 가중(값싼 곳 거래가 늘어난 달에 전체가 내려간 것처럼 보이는 착시 막기)
+  //   × 처음 3달 가중 평균 ㎡당 × 3.3058 → 대략의 평당 값. 한 달에 다룬 시·구가 기준 무게의 절반이 안 되면 그달은 뺌
+  const monthKey = back => { const d = new Date(Date.now() + 9 * 3600e3); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - back, 1)).toISOString().slice(0, 10); };
+  async function reSeries(id) {
+    const [, tp, kd, ar] = id.split(":");
+    const from = monthKey(38), to = monthKey(2), rows = [];
+    for (let off = 0; off < 6000; off += 1000) {
+      const q = tp === "sale"
+        ? db.from("re_monthly_stats").select("sgg_cd,ym,trades,median_price_m2").eq("kind", kd)
+        : db.from("re_rent_monthly").select("sgg_cd,ym,cnt,deposit_m2_med").eq("kind", kd).eq("rent_type", "jeonse").eq("contract", "new");
+      const r = await q.like("sgg_cd", `${ar}%`).gte("ym", from).lte("ym", to).order("sgg_cd").order("ym").range(off, off + 999);
+      if (r.error) throw r.error;
+      rows.push(...(r.data || []));
+      if (!r.data || r.data.length < 1000) break;
+    }
+    const by = new Map(), mset = new Set();
+    for (const r of rows) {
+      const n = Number(tp === "sale" ? r.trades : r.cnt), v = Number(tp === "sale" ? r.median_price_m2 : r.deposit_m2_med), m = String(r.ym).slice(0, 10);
+      if (!(n > 0) || !(v > 0)) continue;
+      mset.add(m); (by.get(r.sgg_cd) || by.set(r.sgg_cd, new Map()).get(r.sgg_cd)).set(m, { n, v });
+    }
+    const months = [...mset].sort(), minBase = kd === "apt" ? 20 : 10, minN = kd === "apt" ? 5 : 3;
+    if (months.length < 4) return [];
+    const base = new Map();
+    for (const [c, mm] of by) {
+      const xs = months.slice(0, 3).map(m => mm.get(m)).filter(Boolean), n = xs.reduce((t, x) => t + x.n, 0);
+      if (xs.length >= 2 && n >= minBase) base.set(c, { v: xs.reduce((t, x) => t + x.v * x.n, 0) / n, w: n });
+    }
+    const W0 = [...base.values()].reduce((t, b) => t + b.w, 0);
+    if (!W0) return [];
+    const P0 = [...base.values()].reduce((t, b) => t + b.v * b.w, 0) / W0;
+    const out = [];
+    for (const m of months) {
+      let sum = 0, w = 0;
+      for (const [c, b] of base) { const x = by.get(c).get(m); if (x && x.n >= minN) { sum += b.w * x.v / b.v; w += b.w; } }
+      if (w >= W0 * 0.5) out.push({ d: `${m.slice(0, 7)}-15`, v: (P0 * sum / w) * 3.3058, month: true });
+    }
+    return out;
+  }
+
   // ── 계산 ──
   const med = a => { const b = a.filter(Number.isFinite).sort((x, y) => x - y), n = b.length; return n ? (n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2) : null; };
   function stats(pts, rate) {
@@ -149,9 +201,12 @@
     const lo = Math.min(...pts.map(x => x.v)), hi = Math.max(...pts.map(x => x.v));
     return { first, last, ret, usual, mdd: rate ? null : mdd, pos: hi > lo ? Math.round(((last - lo) / (hi - lo)) * 100) : 50, from: pts[0].d, to: pts[pts.length - 1].d, live: !!pts[pts.length - 1].live };
   }
-  function corr(a, b, rateA, rateB) {
+  // 달 값(부동산)이 끼면 두 쪽 모두 달 단위로(하루 값은 그달 마지막 값) 맞추고 8달 이상일 때만
+  const byMonth = pts => { const m = new Map(); for (const x of pts) m.set(x.d.slice(0, 7), x.v); return [...m].map(([d, v]) => ({ d, v })); };
+  function corr(a, b, rateA, rateB, mon) {
+    if (mon) { a = byMonth(a); b = byMonth(b); }
     const mb = new Map(b.map(x => [x.d, x.v])), common = a.filter(x => mb.has(x.d));
-    if (common.length < 16) return null;
+    if (common.length < (mon ? 8 : 16)) return null;
     const ra = [], rb = [];
     for (let i = 1; i < common.length; i++) {
       const a0 = common[i - 1].v, a1 = common[i].v, b0 = mb.get(common[i - 1].d), b1 = mb.get(common[i].d);
@@ -161,11 +216,12 @@
     let sab = 0, saa = 0, sbb = 0; for (let i = 0; i < n; i++) { const x = ra[i] - ma, y = rb[i] - mb2; sab += x * y; saa += x * x; sbb += y * y; }
     return saa && sbb ? sab / Math.sqrt(saa * sbb) : null;
   }
-  const fmtV = (v, it) => it.rate ? `${v.toFixed(2)}%` : Math.abs(v) >= 1000 ? Math.round(v).toLocaleString() : v.toLocaleString(undefined, { maximumFractionDigits: Math.abs(v) < 10 ? 3 : 2 });
+  const fmtV = (v, it) => it.monthly ? `평당 약 ${Math.round(v).toLocaleString()}만` : it.rate ? `${v.toFixed(2)}%` : Math.abs(v) >= 1000 ? Math.round(v).toLocaleString() : v.toLocaleString(undefined, { maximumFractionDigits: Math.abs(v) < 10 ? 3 : 2 });
   const sgn = (v, d = 1) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(d)}`;
   const retTxt = (s, it) => (it.rate ? `${sgn(s.ret, 2)}%p` : `${sgn(s.ret)}%`);
   const mn = (v, d) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(d);   // 빼기 표시는 "−"
   const md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+  const ym = d => `${d.slice(2, 4)}년 ${Number(d.slice(5, 7))}월`;   // 달 값(부동산)은 날짜 대신 "26년 10월"
 
   // 최근 24시간 관련 뉴스(화면이 받아 둔 items)
   function newsOf(it) {
@@ -176,6 +232,7 @@
       const t = String(n.title || "") + " " + String(n.tr || "");
       let hit = false;
       if (it.kind === "px") hit = !!NEWS_RE[it.code]?.test(t);
+      else if (it.kind === "re") hit = RE_AREA_RE[it.ar].test(t) && (it.tp === "jeonse" ? /전세/.test(t) : RE_KIND_RE[it.kd].test(t));
       else if (it.kind === "stk") hit = it.name.length >= 2 && t.includes(it.name);
       else if (it.kind === "etf" && globalThis.ETFX?.themesOf) { const th = ETFX.themesOf(n) || []; hit = th.some(x => it.themes.includes(x.id || x)); }
       if (hit) out.push(n);
@@ -215,17 +272,18 @@
     try { all = await Promise.all(its.map(it => series(it.id))); } catch (e) { if (my === seq) panel.replaceChildren(...parts, el("p", "empty", `불러오지 못했어요: ${e.message || e}`)); return; }
     if (my !== seq) return;
     const startD = kst(Date.now() - period * DAY);
-    const win = all.map(p => p.filter(x => x.d >= startD));
+    const startM = kst(Date.now() - period * DAY - 31 * DAY);
+    const win = all.map((p, i) => p.filter(x => x.d >= (its[i].monthly ? startM : startD)));
     const st = its.map((it, i) => stats(win[i], it.rate));
     parts.push(chart(its, win, st));
     parts.push(table(its, win, st));
     parts.push(corrTable(its, win));
     parts.push(summary(its, win, st));
-    parts.push(el("p", "cmp-note", `값: 지수·ETF = 한국투자증권 기간별 시세(10년) · 종목 = 금융위원회 주식시세(1년, 오늘 값은 한국투자증권 당일 시세) · 환율·금리·원자재·코인 = ECB·미 재무부·EIA·KRX·빗썸 등(이 사이트가 모은 하루 값, 약 5~6달). 기간보다 자료가 짧은 상품은 자료가 있는 날부터 셈.`));
+    parts.push(el("p", "cmp-note", `값: 지수·ETF = 한국투자증권 기간별 시세(10년) · 종목 = 금융위원회 주식시세(1년, 오늘 값은 한국투자증권 당일 시세) · 환율·금리·원자재·코인 = ECB·미 재무부·EIA·KRX·빗썸 등(이 사이트가 모은 하루 값, 약 5~6달). 기간보다 자료가 짧은 상품은 자료가 있는 날부터 셈.${its.some(it => it.monthly) ? " 🏠 부동산 = 국토교통부 실거래가(아파트 3년·빌라·오피스텔 2년)를 이 사이트가 모아 시·구 ㎡당 중간값을 처음 3달 거래 수로 고정 가중한 달 값(평당, 대략) — 신고가 다 모인 달(이번·지난달 빼고)까지라 최근 두 달은 아직 없어요. 전세는 신규 계약만." : ""}`));
     parts.push(el("p", "cmp-warn", tx("warn")));
     panel.replaceChildren(...parts);
     // AI 예측은 늦게 붙임
-    if (globalThis.AINOTE?.load) AINOTE.load().then(n => { if (my !== seq || !n?.fc) return; its.forEach((it, i) => { const pid = it.kind === "px" && AI_PX.has(it.code) ? it.code : it.kind === "etf" ? `etf:${it.code}` : null; const td = panel.querySelector(`[data-ai="${i}"]`); const fcl = pid && n.fc.get(pid); if (td && fcl && AINOTE.fcLine) { const l = AINOTE.fcLine(fcl); if (l) td.replaceChildren(l); } }); }).catch(() => {});
+    if (globalThis.AINOTE?.load) AINOTE.load().then(n => { if (my !== seq || !n?.fc) return; its.forEach((it, i) => { const pid = it.kind === "px" && AI_PX.has(it.code) ? it.code : it.kind === "etf" ? `etf:${it.code}` : it.kind === "re" && it.tp === "sale" && it.kd === "apt" ? `re:${it.ar === "11" ? "서울" : "경기"}` : null; const td = panel.querySelector(`[data-ai="${i}"]`); const fcl = pid && n.fc.get(pid); if (td && fcl && AINOTE.fcLine) { const l = AINOTE.fcLine(fcl); if (l) td.replaceChildren(l); } }); }).catch(() => {});
   }
   function picker() {
     const box = el("div", "cmp-pick");
@@ -238,6 +296,9 @@
       }
       box.append(row);
     }
+    const rrow = el("div", "cmp-grp"); rrow.append(el("span", "cmp-gl", "🏠 부동산 (달 값)"));
+    for (const [id, nm] of RE_ITEMS) { const b = el("button", picks.includes(id) ? "on" : null, nm); b.type = "button"; b.addEventListener("click", () => toggle(id)); rrow.append(b); }
+    box.append(rrow);
     const inp = el("input", "cmp-q"); inp.type = "search"; inp.placeholder = tx("search"); inp.setAttribute("aria-label", tx("search"));
     const res = el("div", "cmp-res");
     const draw = () => {
@@ -309,7 +370,7 @@
     for (const x of show) { const s = st[x.i]; const i = el("span"); i.style.setProperty("--c", COLORS[x.i]); i.append(el("i"), `${LETTERS[x.i]} ${x.it.name} `, el("b", s && s.ret >= 0 ? "up" : "down", s ? retTxt(s, x.it) : "–")); leg.append(i); }
     box.append(wrap, leg);
     if (its.some(it => it.rate)) box.append(el("p", "cmp-note", tx("rateNote")));
-    const short = its.map((it, i) => (st[i] && st[i].from > kst(Date.now() - period * DAY + 5 * DAY) ? `${LETTERS[i]} ${tx("from")(md(st[i].from))}` : null)).filter(Boolean);
+    const short = its.map((it, i) => (st[i] && st[i].from > kst(Date.now() - period * DAY + 5 * DAY) ? `${LETTERS[i]} ${tx("from")(it.monthly ? ym(st[i].from) : md(st[i].from))}` : null)).filter(Boolean);
     if (short.length) box.append(el("p", "cmp-note", `자료가 기간보다 짧은 상품: ${short.join(" · ")}`));
     return box;
   }
@@ -325,16 +386,16 @@
       else newsTd.textContent = "0건";
       const aiTd = el("td", "cmp-ai", "–"); aiTd.dataset.ai = i;
       tr.append(nm,
-        el("td", null, s ? `${fmtV(s.last, it)}${s.live ? " 📡" : ""}` : "–"),
+        el("td", null, s ? `${fmtV(s.last, it)}${s.live ? " 📡" : ""}${it.monthly ? ` (${ym(s.to)})` : ""}` : "–"),
         el("td", s ? (s.ret > 0 ? "up" : s.ret < 0 ? "down" : null) : null, s ? retTxt(s, it) : "–"),
-        el("td", null, s?.usual != null ? (it.rate ? `±${s.usual.toFixed(3)}%p` : `±${s.usual.toFixed(2)}%`) : "–"),
+        el("td", null, s?.usual != null ? (it.rate ? `±${s.usual.toFixed(3)}%p` : it.monthly ? `±${s.usual.toFixed(2)}% /달` : `±${s.usual.toFixed(2)}%`) : "–"),
         el("td", s?.mdd != null && s.mdd <= -10 ? "down" : null, s?.mdd != null ? `${mn(s.mdd, 1)}%` : "–"),
         (() => { const td = el("td"); if (s) td.append(posBar, el("small", null, ` ${s.pos}%`)); else td.textContent = "–"; return td; })(),
         newsTd, aiTd);
       t.append(tr);
     });
     wrap.append(t);
-    wrap.append(el("p", "cmp-note", "보통 하루 움직임 = 하루 등락폭의 중간값(클수록 많이 흔들림). 가장 크게 빠졌던 폭 = 기간 중 꼭대기에서 바닥까지 가장 크게 내린 폭. 기간 중 위치 = 기간 최저 0% ~ 최고 100% 사이 어디쯤인지. 📡 = 오늘 장중·종가(한국투자증권)."));
+    wrap.append(el("p", "cmp-note", `보통 하루 움직임 = 하루 등락폭의 중간값(클수록 많이 흔들림). 가장 크게 빠졌던 폭 = 기간 중 꼭대기에서 바닥까지 가장 크게 내린 폭. 기간 중 위치 = 기간 최저 0% ~ 최고 100% 사이 어디쯤인지. 📡 = 오늘 장중·종가(한국투자증권).${its.some(it => it.monthly) ? " 🏠 부동산은 한 달에 한 번 값이라 움직임이 \"/달\" 기준이고, 1달 기간에서는 값이 없어요(3달 이상에서 봐요)." : ""}`));
     return wrap;
   }
   function corrTable(its, win) {
@@ -347,7 +408,7 @@
       const tr = el("tr"); const th = el("th"); const b = el("b", "cmp-letter", LETTERS[i]); b.style.background = COLORS[i]; th.append(b, ` ${a.name}`); tr.append(th);
       its.forEach((b2, j) => {
         if (i === j) { tr.append(el("td", "cmp-self", "—")); return; }
-        const c = corr(win[i], win[j], a.rate, b2.rate);
+        const c = corr(win[i], win[j], a.rate, b2.rate, a.monthly || b2.monthly);
         const td = el("td", null, c == null ? "–" : mn(c, 2));
         if (c != null) td.style.background = c >= 0 ? `color-mix(in srgb, #f97316 ${Math.round(Math.abs(c) * 55)}%, transparent)` : `color-mix(in srgb, #14b8a6 ${Math.round(Math.abs(c) * 55)}%, transparent)`;
         tr.append(td);
@@ -368,21 +429,23 @@
       const up = [...pr].sort((a, b) => b.s.ret - a.s.ret);
       const topW = up[0].s.ret > 0 ? "가장 많이 오른 것" : "모두 내렸고, 가장 덜 내린 것", lowW = up[up.length - 1].s.ret < 0 ? "가장 많이 내린 것" : "가장 덜 오른 것";
       ul.append(el("li", null, `${per} 동안 ${topW}: ${lab(up[0].i)} (${retTxt(up[0].s, up[0].it)}) · ${lowW}: ${lab(up[up.length - 1].i)} (${retTxt(up[up.length - 1].s, up[up.length - 1].it)})`));
-      const calm = [...pr].filter(x => x.s.usual != null).sort((a, b) => a.s.usual - b.s.usual);
+      const calm = [...pr].filter(x => x.s.usual != null && !x.it.monthly).sort((a, b) => a.s.usual - b.s.usual);
       if (calm.length >= 2) ul.append(el("li", null, `가장 덜 흔들린 것: ${lab(calm[0].i)} (하루 보통 ±${calm[0].s.usual.toFixed(2)}%) · 가장 크게 흔들린 것: ${lab(calm[calm.length - 1].i)} (±${calm[calm.length - 1].s.usual.toFixed(2)}%)`));
-      const dd = [...pr].filter(x => x.s.mdd != null).sort((a, b) => a.s.mdd - b.s.mdd)[0];
+      const dd = [...pr].filter(x => x.s.mdd != null && !x.it.monthly).sort((a, b) => a.s.mdd - b.s.mdd)[0];
       if (dd && dd.s.mdd < -3) ul.append(el("li", null, `기간 중 가장 크게 빠졌던 것: ${lab(dd.i)} (꼭대기에서 ${mn(dd.s.mdd, 1)}%)`));
-      const eff = pr.filter(x => x.s.usual > 0).map(x => ({ ...x, e: x.s.ret / x.s.usual })).sort((a, b) => b.e - a.e)[0];
+      const eff = pr.filter(x => x.s.usual > 0 && !x.it.monthly).map(x => ({ ...x, e: x.s.ret / x.s.usual })).sort((a, b) => b.e - a.e)[0];
       if (eff && eff.e > 0) ul.append(el("li", null, `흔들림에 비해 가장 많이 오른 것: ${lab(eff.i)} (수익률 ÷ 하루 보통 움직임 = ${eff.e.toFixed(1)})`));
     }
     let best = null, worst = null;
     for (let i = 0; i < its.length; i++) for (let j = i + 1; j < its.length; j++) {
-      const c = corr(win[i], win[j], its[i].rate, its[j].rate); if (c == null) continue;
+      const c = corr(win[i], win[j], its[i].rate, its[j].rate, its[i].monthly || its[j].monthly); if (c == null) continue;
       if (!best || c > best.c) best = { i, j, c }; if (!worst || c < worst.c) worst = { i, j, c };
     }
     if (best && best.c >= 0.3) ul.append(el("li", null, `가장 같이 움직인 짝: ${lab(best.i)} · ${lab(best.j)} (${mn(best.c, 2)})`));
     if (worst && worst.c <= -0.2) ul.append(el("li", null, `서로 반대로 움직인 짝: ${lab(worst.i)} · ${lab(worst.j)} (${mn(worst.c, 2)}) — 반대로 움직이는 것끼리는 함께 들고 있으면 전체 흔들림이 줄어드는 경향이 있어요(늘 그렇진 않아요).`));
     else if (best) ul.append(el("li", null, `서로 뚜렷하게 반대로 움직인 짝은 없었어요.`));
+    for (const r of its.map((it, i) => ({ it, i, s: st[i] })).filter(x => x.it.monthly && x.s))
+      ul.append(el("li", null, `${lab(r.i)}: ${ym(r.s.from)} → ${ym(r.s.to)} ${retTxt(r.s, r.it)} (지금 ${fmtV(r.s.last, r.it)}) — 집값은 거래가 모인 달 값이라 주식·환율보다 늦게, 천천히 움직여요.`));
     const rates = its.map((it, i) => ({ it, i, s: st[i] })).filter(x => x.it.rate && x.s);
     for (const r of rates) ul.append(el("li", null, `${lab(r.i)}: ${per} 동안 ${retTxt(r.s, r.it)} (지금 ${r.s.last.toFixed(2)}%) — 금리가 오르면 보통 채권·성장주·부동산에 부담이 돼요.`));
     if (!ul.childElementCount) ul.append(el("li", null, "자료가 충분하지 않아요."));
