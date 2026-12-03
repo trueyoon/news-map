@@ -26,7 +26,10 @@
     const c = codesOfKey(k)[0];
     return c ? SGG[c].name.split(" ")[0] : k;
   };
-  let days = store.get("reGoodDays", 30); if (![7, 30].includes(days)) days = 30;
+  // 기간(2026-12-03 사용자 "1주일이 너무 길고 업데이트가 안 된 것 같아"): [오늘 | 3일 | 7일 | 30일], 처음엔 3일(기억 이름 reGoodDays2 — 예전 30일 기억은 안 이어 씀)
+  const PERIODS = [[1, "오늘"], [3, "3일"], [7, "7일"], [30, "30일"]];
+  let days = store.get("reGoodDays2", 3); if (!PERIODS.some(p => p[0] === days)) days = 3;
+  const LIVE_MS = 10 * 60e3;                               // 오늘 소식은 10분마다 다시(탭이 열려 있을 때만)
 
   // ── 탭·칸 ──
   const tabs = document.querySelector(".side-tabs");
@@ -57,7 +60,7 @@
   // ── 자료 ──
   let cache = null, cacheAt = 0;
   async function load() {
-    if (cache && Date.now() - cacheAt < 30 * 60e3) return cache;
+    if (cache && Date.now() - cacheAt < LIVE_MS) return cache;
     const from = kstDay(Date.now() - 31 * DAY);
     const nd = [];
     for (let off = 0; off < 6000; off += 1000) {
@@ -68,11 +71,29 @@
     }
     const [et, note, price, imp] = await Promise.all([
       db.from("etf_theme_days").select("day,theme,n").in("theme", C.themeIds()).gte("day", kstDay(Date.now() - 36 * DAY)).then(r => r.data || [], () => []),
-      db.from("re_good_notes").select("day,note,model,cost_usd").order("day", { ascending: false }).limit(1).then(r => (r.error ? null : r.data?.[0] || null), () => null),
+      db.from("re_good_notes").select("day,note,input,model,cost_usd").order("day", { ascending: false }).limit(1).then(r => (r.error ? null : r.data?.[0] || null), () => null),
       globalThis.RECOLOR?.values ? RECOLOR.values("price", "apt", { budget: 0 }).catch(() => null) : null,
       globalThis.REIMPTAB?.load ? REIMPTAB.load().catch(() => null) : null,
     ]);
-    cache = { nd, et, note, price: price?.map || new Map(), fc: imp?.ai?.fc || {}, fcDay: imp?.ai?.note?.day || null };
+    // 오늘 소식 바로(2026-12-03): re_news_days 는 다음 날 새벽 3시쯤 어제치를 셈 → 그 뒤 소식은 news 표(1분마다 수집)에서 호재 낱말이 든 한국 기사만 읽어 같은 규칙으로
+    const lastDay = nd.reduce((m, r) => (r.day > m ? r.day : m), from);
+    let live = [], liveN = 0;
+    if (globalThis.RESIG?.signalOf) {
+      try {
+        const terms = C.PREFILTER.map(t => `title.ilike.*${t.replace(/ /g, "*")}*`).join(",");
+        const rows = [];
+        for (let off = 0; off < 4000; off += 1000) {
+          const r = await db.from("news").select("title,url,source_name,source_type,location_name,country,published_at").gte("published_at", C.liveFrom(lastDay))
+            .or(`and(or(country.eq."South Korea",country.is.null),or(${terms}))`).order("published_at", { ascending: true }).range(off, off + 999);
+          if (r.error) throw r.error;
+          rows.push(...(r.data || []));
+          if (!r.data || r.data.length < 1000) break;
+        }
+        liveN = rows.length;
+        live = C.aggregateLive(rows, RESIG.signalOf);
+      } catch (e) { console.warn("re-good live", e); }
+    }
+    cache = { nd: [...nd, ...live], et, note, price: price?.map || new Map(), fc: imp?.ai?.fc || {}, fcDay: imp?.ai?.note?.day || null, lastDay, liveN, at: Date.now() };
     cacheAt = Date.now();
     return cache;
   }
@@ -93,7 +114,7 @@
   // ── 그리기 ──
   const STAR = (() => { const pts = []; const N = 14; for (let i = 0; i < N * 2; i++) { const a = (Math.PI * i) / N - Math.PI / 2, r = i % 2 ? 38 : 50; pts.push(`${(50 + r * Math.cos(a)).toFixed(1)}% ${(50 + r * Math.sin(a)).toFixed(1)}%`); } return `polygon(${pts.join(",")})`; })();
   function badge(n) { const b = el("div", "gn-badge"); const i = el("div", "gn-badge-in", String(n).padStart(2, "0")); b.append(i); b.style.clipPath = STAR; i.style.clipPath = STAR; return b; }
-  function card({ n, icon, title, desc, check, foot, onOpen, cover, ai }) {
+  function card({ n, icon, title, desc, check, foot, onOpen, cover, ai, fresh, latest }) {
     const c = el("article", `gn-card${cover ? " cover" : ""}`);
     const inner = el("div", "gn-inner");
     if (!cover) inner.append(el("div", "gn-bar"));
@@ -101,9 +122,11 @@
     const h = el("h3", "gn-title"); if (title instanceof Node) h.append(title); else h.textContent = title;
     inner.append(el("div", "gn-icon", icon), h);
     if (desc) { const d = el("p", "gn-desc"); if (desc instanceof Node) d.append(desc); else d.textContent = desc; inner.append(d); }
+    if (latest) inner.append(el("p", "gn-latest", `🆕 ${latest}`));   // AI 글(아침)보다 새 소식이 들어왔으면 그 제목
     if (check) inner.append(el("p", "gn-check", `✔ ${check}`));
     if (foot) inner.append(el("div", "gn-foot", foot));
     if (ai) inner.append(el("span", "gn-ai", "AI 정리"));
+    if (fresh) inner.append(el("span", "gn-new", fresh));
     if (onOpen) {
       const a = el("button", cover ? "gn-more" : "gn-arrow", cover ? "자세히 알아보기 >" : "➜"); a.type = "button"; a.title = "자세히 보기";
       a.addEventListener("click", onOpen);
@@ -118,20 +141,26 @@
     const my = ++seq;
     const top = el("div", "gn-top");
     const per = el("div", "gn-chips");
-    for (const d of [7, 30]) { const b = el("button", d === days ? "on" : null, `최근 ${d}일`); b.type = "button"; b.addEventListener("click", () => { days = d; store.set("reGoodDays", d); render(); }); per.append(b); }
+    for (const [d, lab] of PERIODS) { const b = el("button", d === days ? "on" : null, lab); b.type = "button"; b.addEventListener("click", () => { days = d; store.set("reGoodDays2", d); render(); }); per.append(b); }
     top.append(el("b", null, "📣 호재 뉴스"), per);
     pane.replaceChildren(top, el("p", "gn-note", "불러오는 중…"));
     let D;
     try { D = await load(); } catch (e) { if (my === seq) pane.replaceChildren(top, el("p", "gn-note", `불러오지 못했어요: ${e.message || e}`)); return; }
     if (my !== seq) return;
     const groups = C.regions(D.nd, { days });
+    const today = kstDay(Date.now()), yday = kstDay(Date.now() - DAY);
+    const freshOf = items => (items.some(i => i.day >= today) ? "🆕 오늘" : items.some(i => i.day >= yday) ? "🆕 어제" : null);
+    top.querySelector("b").after(el("small", "gn-upd", `${new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false }).format(D.at)} 업데이트 · 오늘 소식 ${D.liveN}건 살펴봄`));
     const { local, broadItems } = C.pick(groups, 8);
     const W = C.world(D.et).slice(0, 5);
     const AI = D.note?.note?.cards || {}, aiDay = D.note?.day || null;
+    // AI 가 글을 쓸 때 본 제목들 — 그보다 새 제목만 카드에 "🆕" 줄로 따로 보임(같은 이야기 되풀이 막기)
+    const seenByAi = new Set((D.note?.input || []).flatMap(c => (c.headlines || []).map(h => h.title)).concat((D.note?.input || []).flatMap(c => (c.places || []).flatMap(pl => pl.sample || []))));
+    const newer = items => { const it = items.find(i => i.day >= today && !seenByAi.has(i.t)); return it ? it.t : null; };
     const grid = el("div", "gn-grid");
     const total = local.reduce((a, g) => a + g.items.length, 0);
     const coverT = document.createDocumentFragment();
-    coverT.append(el("small", null, `이번 ${days === 7 ? "주" : "달"} 부동산 소식이라면 꼭!`), el("span", null, "지금 뜨는 호재 지역"));
+    coverT.append(el("small", null, `${({ 1: "오늘", 3: "요즘", 7: "이번 주", 30: "이번 달" })[days] || "요즘"} 부동산 소식이라면 꼭!`), el("span", null, "지금 뜨는 호재 지역"));
     grid.append(card({ cover: true, icon: "😊", title: coverT,
       desc: D.note?.note?.headline ? `${D.note.note.headline} — 서울·경기 호재 ${local.length}곳` : `세계 뉴스와 우리나라 소식으로 서울·경기 호재 ${local.length}곳을 골랐어요 (호재 제목 ${total}건)`,
       onOpen: () => local[0] && openDetail(D, local[0], AI[`r:${local[0].key}`]) }));
@@ -146,27 +175,32 @@
         onOpen: () => openWorld(D, w, groups, ai),
       }));
     };
-    W.slice(0, 3).forEach(worldCard);   // 세계 산업 카드는 앞에 3개, 나머지는 우리 지역 카드 뒤에
+    // 세계 산업 카드: 기사가 평소보다 늘어난(1.2배 이상) 것만 앞에 2개까지, 나머지는 우리 지역 카드 뒤에(그 산업 단지 지역에 호재 소식이 없으면 뺌) — 2026-12-03
+    const hot = W.filter(w => (w.ratio ?? 1) >= 1.2).slice(0, 2), rest = W.filter(w => !hot.includes(w) && w.places.some(pl => localOf(groups, pl.codes).length));   // 그 곳에 호재 소식이 있는 산업만
+    hot.forEach(worldCard);
     for (const g of local) {
       const ai = AI[`r:${g.key}`];
       const y = yoyOf(D, codesOfKey(g.key)), f = fcOf(D, g.key);
       grid.append(card({
         n: n++, icon: ICON[g.main], title: ai?.title || `${nameOfKey(g.key)} · ${THEME[g.main]} 호재`,
-        desc: ai?.summary || el("span", "gn-head", g.items[0].t), check: ai?.check, ai: !!ai,
+        desc: ai?.summary || el("span", "gn-head", g.items[0].t), check: ai?.check, ai: !!ai, fresh: freshOf(g.items),
+        latest: ai ? newer(g.items) : null,
         foot: [Object.entries(g.counts).map(([k, v]) => `${THEME[k]} ${v}`).join(" · "), `1년 아파트값 ${y ? pc(y.v) : "–"}${f ? ` · AI ${f.call === "up" ? "▲" : "▼"}${f.prob}%` : ""}`].join("\n"),
         onOpen: () => openDetail(D, g, ai),
       }));
     }
-    W.slice(3).forEach(worldCard);
+    rest.forEach(worldCard);
     if (broadItems.length) {
       const ai = AI.broad;
-      grid.append(card({ n: n++, icon: "🇰🇷", title: ai?.title || "나라·서울·경기 전체 호재", desc: ai?.summary || el("span", "gn-head", broadItems[0].t), check: ai?.check, ai: !!ai,
+      grid.append(card({ n: n++, icon: "🇰🇷", title: ai?.title || "나라·서울·경기 전체 호재", desc: ai?.summary || el("span", "gn-head", broadItems[0].t), check: ai?.check, ai: !!ai, fresh: freshOf(broadItems),
+        latest: ai ? newer(broadItems) : null,
         foot: `${broadItems.length}건 · ${[...new Set(broadItems.map(x => nameOfKey(x.key)))].join("·")}`, onOpen: () => openDetail(D, { key: "broad", items: broadItems, counts: {} }, ai) }));
     }
     if (!local.length && !W.length) grid.append(el("p", "gn-note", "아직 모인 호재 소식이 없어요."));
     const detail = el("div", "gn-detail"); detail.id = "gnDetail"; detail.hidden = true;
     pane.replaceChildren(top, grid, detail,
-      el("p", "gn-note", `호재 = 최근 ${days}일 그 지역 부동산 소식 중 교통·개발·재건축·공급 주제이면서 제목에 좋은 쪽 움직임 낱말(착공·개통·연장·선정·승인·지정·협약 등)이 있고 사고·지연·무산·급랭·점검 같은 말이 없는 것. 세계 소식은 산업 기사 수(최근 7일)와 그 산업 단지·기업이 있는 곳(알려진 위치 목록). 1년 아파트값 = 시·구 ㎡당 중간값의 최근 3달 vs 1년 전.`
+      el("p", "gn-note", `오늘 소식은 바로(1분마다 모이는 뉴스에서, 10분마다 새로) · 어제까지는 매일 새벽 정리분. 새 소식일수록 무겁게 셈(오늘 3 · 어제 2.5 · 3일 안 2 · 7일 안 1.5).`),
+      el("p", "gn-note", `호재 = ${days === 1 ? "오늘" : `최근 ${days}일(오늘 포함)`} 그 지역 부동산 소식 중 교통·개발·재건축·공급 주제이면서 제목에 좋은 쪽 움직임 낱말(착공·개통·연장·선정·승인·지정·협약 등)이 있고 사고·지연·무산·급랭·점검 같은 말이 없는 것. 세계 소식은 산업 기사 수(최근 7일)와 그 산업 단지·기업이 있는 곳(알려진 위치 목록). 1년 아파트값 = 시·구 ㎡당 중간값의 최근 3달 vs 1년 전.`
         + (aiDay ? ` 카드 글은 ${md(aiDay)} 아침 AI(Claude)가 30일 소식으로 다듬은 것 — 재료에 없는 숫자·"오른다" 같은 말은 버림. 'AI 정리' 표시가 없는 카드는 규칙 글.` : "")),
       el("p", "gn-warn", "⚠ 호재 소식이 몰린 곳을 모은 것이지 집값이 오른다는 보장이 아니에요. 소식이 이미 값에 반영됐거나 계획이 바뀔 수도 있어요. 투자 권유가 아니에요."));
   }
@@ -200,7 +234,7 @@
     const ul = el("ul", "gn-list");
     for (const t of items.slice(0, 40)) {
       const li = el("li"), a = el("a", null, t.t); a.href = t.u; a.target = "_blank"; a.rel = "noopener noreferrer";
-      li.append(el("small", null, `${md(t.day)} ${THEME[t.theme] || ""}${t.key ? ` · ${nameOfKey(t.key)}` : ""}`), a, t.s ? el("small", "gn-src", ` ${t.s}`) : "");
+      li.append(el("small", null, `${t.day >= kstDay(Date.now()) ? "🆕 오늘" : md(t.day)} ${THEME[t.theme] || ""}${t.key ? ` · ${nameOfKey(t.key)}` : ""}`), a, t.s ? el("small", "gn-src", ` ${t.s}`) : "");
       ul.append(li);
     }
     return ul;
@@ -240,6 +274,12 @@
   }
 
   globalThis.REGOOD = { render, load };
+  // 탭이 열려 있으면 10분마다 오늘 소식을 다시(읽는 중이면 — 자세히 칸이 열렸거나 아래로 내렸으면 — 건너뜀)
+  setInterval(() => {
+    if (!active || document.hidden) return;
+    if (!document.getElementById("gnDetail")?.hidden || pane.scrollTop > 60) return;
+    render();
+  }, LIVE_MS);
   if (store.get("reGoodTab", 0)) setTimeout(() => showTab("good"), 0);
 
   const css = document.createElement("style");
@@ -266,6 +306,9 @@
 .gn-check { margin: 0; font-size: 11.5px; line-height: 1.4; color: #8a5a00; font-weight: 700; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .gn-head { color: #333; }
 .gn-foot { margin-top: auto; font-size: 11.5px; line-height: 1.45; color: #12873b; font-weight: 700; white-space: pre-line; align-self: stretch; text-align: left; padding-right: 40px; }
+.gn-new { position: absolute; left: 22px; top: 28px; font-size: 10px; font-weight: 900; color: #fff; background: #e11d48; border-radius: 999px; padding: 1px 7px; }
+.gn-latest { margin: 0; font-size: 11.5px; line-height: 1.4; color: #b91c1c; font-weight: 700; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.gn-upd { color: var(--muted); font-size: 11.5px; margin-left: 8px; font-weight: 400; } .gn-top > b + small { flex: 1; }
 .gn-ai { position: absolute; left: 22px; top: 8px; font-size: 10px; font-weight: 800; color: #12873b; border: 1px solid #12873b; border-radius: 999px; padding: 0 6px; background: #fff; }
 .gn-arrow { position: absolute; right: 12px; bottom: 12px; width: 34px; height: 26px; border: 0; border-radius: 3px; background: #f5b800; color: #111; font-size: 15px; font-weight: 900; cursor: pointer; }
 .gn-arrow:hover, .gn-more:hover { filter: brightness(1.08); }
@@ -297,6 +340,7 @@
   .gn-check { display: block; font-size: 13.5px; -webkit-line-clamp: unset; }
   .gn-foot { font-size: 13px; line-height: 1.55; padding-right: 52px; margin-top: 4px; }
   .gn-ai { top: 10px; left: 24px; font-size: 11px; padding: 1px 8px; }
+  .gn-new { top: 10px; left: auto; right: 64px; font-size: 11px; } .gn-latest { font-size: 13.5px; -webkit-line-clamp: 3; }
   .gn-arrow { width: 44px; height: 34px; font-size: 18px; right: 12px; bottom: 12px; }
   .gn-more { font-size: 15px; padding: 10px 18px; }
   .gn-detail { padding: 12px; } .gn-list { font-size: 14px; } .gn-aibox p { font-size: 14px; }

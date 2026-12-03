@@ -9,7 +9,7 @@
   const THEME = { transit: "교통", develop: "개발·산업", redevelop: "재건축·재개발", supply: "공급·분양" };
   const ICON = { transit: "🚇", develop: "🏗️", redevelop: "🏢", supply: "🏘️" };
   const BROAD = ["00000", "11000", "41000", "90000"];
-  const GOOD = /개통|착공|첫삽|첫 삽|확정|승인|인가|지정|선정|유치|통과|신설|연장|조성|본격|탄력|속도|도입|협약|MOU|시공계약|시공사|분양 돌입|분양 개시|입주 시작|준공|투자 유치|대규모 투자|확충|완화|해제|청사진|마스터플랜|급행|복합개발|첫발|가시화|박차|확대|개발 계획|계획 발표|사업 추진|추진 본격|기공|예타 면제|예타 통과/;
+  const GOOD = /개통|착공|첫삽|첫 삽|확정|승인|인가|지정|선정|유치|통과|신설|연장|조성|본격|탄력|속도|도입|협약|MOU|시공계약|시공사|분양 돌입|분양 개시|입주 시작|준공|투자 유치|대규모 투자|확충|완화|해제|청사진|마스터플랜|급행|복합개발|첫발|가시화|박차|확대|개발 계획|계획 발표|사업 추진|추진 본격|기공|예타 면제|예타 통과|철도망 반영|계획 반영|반영 확정|결실|청신호|첫 관문/;
   const BAD = /쓰러|사고|숨져|숨진|사망|부상|화재|폭행|범죄|추락|붕괴|지연|무산|취소|반대|중단|좌초|보류|철회|갈등|민원|부실|하락|미분양|소송|비리|압수수색|의혹|논란|우려|불발|발목|난항|표류|연기|실패|피해|침수|누수|소음|악취|게시판|부고|인사\]|급랭|안 팔|침체|위축|급락|규제 강화|점검|단속|부담|불안|경고|폭탄|재초환|과열|투기|집회|시위|하자|분쟁|적발|횡령/;
   const goodTitle = t => !!t && GOOD.test(t) && !BAD.test(t);
   // 산업 → 단지가 있는 곳. codes = 시·구 코드(화성은 2026 새 구 4곳을 묶어 "화성시"), why = 그 곳에 있는 것(널리 알려진 사실만)
@@ -51,18 +51,21 @@
   ];
   /** 지역 열쇠 → 그 안의 시·구 코드(시 열쇠 41110 = 41111·41113…) */
   const codesOfKey = (k, allCodes) => (allCodes.includes(k) ? [k] : allCodes.filter(c => c.startsWith(k.slice(0, 4))));
-  /** re_news_days 줄 → 지역마다 호재 묶음 */
+  /** 새 소식일수록 무겁게(2026-12-03 사용자 "1주일이 너무 길고 업데이트가 안 된 것 같아" — 30일을 같은 무게로 세니 같은 지역만 계속 위에 있었음):
+   *  오늘 3 · 어제 2.5 · 3일 안 2 · 7일 안 1.5 · 그 전 1 */
+  const ageWeight = (day, now) => { const t = kstDay(now); if (day >= t) return 3; if (day >= kstDay(now - DAY)) return 2.5; if (day >= kstDay(now - 2 * DAY)) return 2; if (day >= kstDay(now - 6 * DAY)) return 1.5; return 1; };
+  /** re_news_days 줄 → 지역마다 호재 묶음. days = 오늘 포함 며칠(1 = 오늘만, 3 = 그제부터) */
   function regions(nd, { days = 30, now = Date.now() } = {}) {
-    const since = kstDay(now - days * DAY), recent = kstDay(now - 7 * DAY), by = new Map();
+    const since = kstDay(now - (days - 1) * DAY), by = new Map();
     for (const r of nd) {
       if (!THEME[r.theme] || r.day < since) continue;
       const g2 = by.get(r.region) || by.set(r.region, { key: r.region, score: 0, counts: {}, items: [], seen: new Set() }).get(r.region);
       for (const t of r.top || []) {
         if (!t?.u || g2.seen.has(t.u) || !goodTitle(t.t)) continue;
         g2.seen.add(t.u);
-        g2.items.push({ t: t.t, u: t.u, s: t.s || "", day: r.day, theme: r.theme });
+        g2.items.push({ t: t.t, u: t.u, s: t.s || "", day: r.day, theme: r.theme, live: !!r.live });
         g2.counts[r.theme] = (g2.counts[r.theme] || 0) + 1;
-        g2.score += r.day >= recent ? 1.5 : 1;
+        g2.score += ageWeight(r.day, now);
       }
     }
     return [...by.values()].filter(x => x.items.length).map(({ seen, ...x }) => ({ ...x, items: x.items.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0)), main: Object.entries(x.counts).sort((a, b) => b[1] - a[1])[0][0] }));
@@ -85,5 +88,29 @@
     }).filter(c => c.n7 > 0).sort((a, b) => (b.ratio ?? 1) * b.n7 - (a.ratio ?? 1) * a.n7);
   }
   const themeIds = () => [...new Set(CLUSTERS.flatMap(c => c.themes))];
-  g.REGOOD_CORE = { VER: "1", DAY, kstDay, THEME, ICON, BROAD, GOOD, BAD, goodTitle, CLUSTERS, codesOfKey, regions, pick, world, themeIds };
+  // ── 오늘 소식 바로 보기(2026-12-03): re_news_days 는 다음 날 새벽에 어제치를 셈 → 그 뒤(오늘) 소식은 news 표에서 바로 읽어 같은 모양으로 ──
+  /** news 표를 읽을 때 미리 거르는 낱말(호재 주제 낱말을 모두 포함하는 넓은 목록 — 받는 양 줄이기용, 최종 판정은 signalOf) */
+  const PREFILTER = ["재건축", "재개발", "정비", "리모델링", "관리처분", "이주비", "신속통합", "신통기획", "모아", "노후계획", "선도지구",
+    "GTX", "광역급행", "급행", "신분당선", "연장", "철도", "경전철", "트램", "전철", "역 신설", "신설역", "호선", "노선", "예타",
+    "산업단지", "산단", "클러스터", "테크노밸리", "도시개발", "신도시", "복합개발", "역세권", "그린벨트", "개발제한", "용적률", "택지", "도시계획", "지구단위",
+    "분양", "청약", "입주", "주택 공급", "공급 대책", "공공주택", "임대주택", "인허가", "착공"];
+  /** 마지막으로 센 날(re_news_days 의 가장 최근 day) 다음 날 00:00 KST — 그 뒤 소식은 news 표에서 */
+  const liveFrom = lastDay => new Date(Date.parse(`${lastDay}T00:00:00+09:00`) + DAY).toISOString();
+  /** news 줄 → re_news_days 와 같은 모양(day·region·theme·n·top, live 표시). signalOf = RESIG.signalOf(re-signal-core.js) */
+  function aggregateLive(rows, signalOf) {
+    const RANK = { official: 0, wire: 1, media: 2, unverified: 3 }, m = new Map();
+    for (const r of rows) {
+      const sg = signalOf(r);
+      if (!sg || !THEME[sg.theme]) continue;
+      const day = kstDay(Date.parse(r.published_at));
+      for (const region of sg.regions) {
+        const k = `${day}|${region}|${sg.theme}`;
+        const a = m.get(k) || m.set(k, { day, region, theme: sg.theme, n: 0, top: [], live: true }).get(k);
+        a.n++;
+        a.top.push({ t: String(r.title || "").slice(0, 160), u: r.url, s: r.source_name || "", rk: RANK[r.source_type] ?? 3, at: r.published_at });
+      }
+    }
+    return [...m.values()].map(a => ({ ...a, top: a.top.sort((x, y) => x.rk - y.rk || String(x.at).localeCompare(String(y.at))).slice(0, 6).map(({ t, u, s }) => ({ t, u, s })) }));
+  }
+  g.REGOOD_CORE = { VER: "2", DAY, kstDay, THEME, ICON, BROAD, GOOD, BAD, goodTitle, CLUSTERS, codesOfKey, regions, pick, world, themeIds, ageWeight, PREFILTER, liveFrom, aggregateLive };
 })(globalThis);
