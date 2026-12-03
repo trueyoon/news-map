@@ -304,4 +304,8 @@
   const cp = document.createElement("script");
   cp.src = "compare.js";
   document.head.append(cp);
+  // AI 예측 성적표(scorecard.js, 2026-12-04) — 🔮 예측 옆 [🎯 성적]: 이 사이트 AI 예측이 실제로 얼마나 맞았는지
+  const sc = document.createElement("script");
+  sc.src = "scorecard.js";
+  document.head.append(sc);
 })(typeof globalThis !== "undefined" ? globalThis : this);
