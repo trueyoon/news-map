@@ -6,6 +6,8 @@
 //   ④ 같이 움직이는 정도(하루 움직임 상관계수, 겹치는 날 15일 이상) ⑤ 한눈에 정리(규칙 문장 — 가장 많이 오른 것·덜 흔들린 것·반대로 움직인 짝) ⑥ 최근 24시간 관련 뉴스 수·AI 예측(내일·1주·1달, AINOTE)
 // - 🏠 부동산 지수(2026-12-03 사용자 "비교 탭에 부동산 지수도"): re_monthly_stats(매매)·re_rent_monthly(신규 전세) 시·구 ㎡당 중간값을 처음 3달 거래 수로 고정 가중한 달 값(평당), 신고 다 모인 달(이번·지난달 빼고)까지.
 //   달 값이라 같이 움직이는 정도는 달 단위(8달 이상)로 셈, 흔들림은 "한 달" 기준이라 하루 값 상품과 비교에서 뺌
+// - 🤖 AI 해석 + 읽기 쉽게(2026-12-04 사용자 "비교 탭 결과를 AI 가 해석하게, 조금 더 가독성 있게"): 맨 위 AI 해석 칸(함수 cmp-ai — 화면이 계산한 숫자·뉴스 제목·AI 예측만 보냄, 누를 때만 부름,
+//   오늘 같은 고르기·기간이면 브라우저에 기억한 답 cmpAi) → 숫자로 본 핵심 → 그래프 → 상품 카드 → 같이 움직이는 짝(말로) → 자세한 표(접기)
 // - 투자 권유 아님(과거 움직임일 뿐 앞으로를 보장하지 않음) — 화면에 늘 적음
 (() => {
   if (typeof db === "undefined" || typeof el !== "function" || typeof showTab !== "function" || typeof $ !== "function") return;
@@ -49,6 +51,7 @@
   const RE_NAME = new Map(RE_ITEMS);
   const RE_KIND_RE = { apt: /아파트|집값|주택|부동산|재건축|매매/, villa: /빌라|다세대|연립/, offi: /오피스텔/ };
   const RE_AREA_RE = { 11: /서울|강남|수도권/, 41: /경기|수도권|분당|판교|동탄|수원|용인|고양|성남|화성/ };
+  const KIND_OF = new Map(GROUPS.flatMap(([g, cs]) => cs.map(c => [c, g.replace(/^\S+\s/, "")])));
   const HIST_IDX = new Set(["KOSPI", "KOSDAQ", "KOSPI200"]);
   const PERIODS = [[30, "1달"], [91, "3달"], [182, "6달"], [365, "1년"], [1095, "3년"]];
   // 최근 24시간 관련 뉴스: 시세 품목은 제목 낱말, 종목은 이름, ETF 는 뉴스 주제(ETFX.themesOf)
@@ -275,16 +278,169 @@
     const startM = kst(Date.now() - period * DAY - 31 * DAY);
     const win = all.map((p, i) => p.filter(x => x.d >= (its[i].monthly ? startM : startD)));
     const st = its.map((it, i) => stats(win[i], it.rate));
-    parts.push(chart(its, win, st));
-    parts.push(table(its, win, st));
-    parts.push(corrTable(its, win));
+    const pairs = pairList(its, win);
+    parts.push(aiBox(its, win, st, pairs));
     parts.push(summary(its, win, st));
+    parts.push(chart(its, win, st));
+    parts.push(cards(its, st));
+    parts.push(pairsBox(its, win, pairs));
+    const more = el("details", "cmp-more"); more.append(el("summary", null, "📋 자세한 표 보기"), table(its, win, st)); parts.push(more);
     parts.push(el("p", "cmp-note", `값: 지수·ETF = 한국투자증권 기간별 시세(10년) · 종목 = 금융위원회 주식시세(1년, 오늘 값은 한국투자증권 당일 시세) · 환율·금리·원자재·코인 = ECB·미 재무부·EIA·KRX·빗썸 등(이 사이트가 모은 하루 값, 약 5~6달). 기간보다 자료가 짧은 상품은 자료가 있는 날부터 셈.${its.some(it => it.monthly) ? " 🏠 부동산 = 국토교통부 실거래가(아파트 3년·빌라·오피스텔 2년)를 이 사이트가 모아 시·구 ㎡당 중간값을 처음 3달 거래 수로 고정 가중한 달 값(평당, 대략) — 신고가 다 모인 달(이번·지난달 빼고)까지라 최근 두 달은 아직 없어요. 전세는 신규 계약만." : ""}`));
     parts.push(el("p", "cmp-warn", tx("warn")));
     panel.replaceChildren(...parts);
     // AI 예측은 늦게 붙임
-    if (globalThis.AINOTE?.load) AINOTE.load().then(n => { if (my !== seq || !n?.fc) return; its.forEach((it, i) => { const pid = it.kind === "px" && AI_PX.has(it.code) ? it.code : it.kind === "etf" ? `etf:${it.code}` : it.kind === "re" && it.tp === "sale" && it.kd === "apt" ? `re:${it.ar === "11" ? "서울" : "경기"}` : null; const td = panel.querySelector(`[data-ai="${i}"]`); const fcl = pid && n.fc.get(pid); if (td && fcl && AINOTE.fcLine) { const l = AINOTE.fcLine(fcl); if (l) td.replaceChildren(l); } }); }).catch(() => {});
+    if (globalThis.AINOTE?.load) AINOTE.load().then(n => { if (my !== seq || !n?.fc) return; its.forEach((it, i) => { const pid = it.kind === "px" && AI_PX.has(it.code) ? it.code : it.kind === "etf" ? `etf:${it.code}` : it.kind === "re" && it.tp === "sale" && it.kd === "apt" ? `re:${it.ar === "11" ? "서울" : "경기"}` : null; const fcl = pid && n.fc.get(pid); if (!fcl || !AINOTE.fcLine) return; for (const td of panel.querySelectorAll(`[data-ai="${i}"]`)) { const l = AINOTE.fcLine(fcl); if (l) td.replaceChildren(l); } }); }).catch(() => {});
   }
+  // ── 같이 움직이는 짝(말로) ──
+  function pairList(its, win) {
+    const out = [];
+    for (let i = 0; i < its.length; i++) for (let j = i + 1; j < its.length; j++) {
+      const mon = its[i].monthly || its[j].monthly;
+      out.push({ i, j, a: LETTERS[i], b: LETTERS[j], c: corr(win[i], win[j], its[i].rate, its[j].rate, mon), monthly: mon });
+    }
+    return out;
+  }
+  const corrWord = c => (c >= 0.7 ? "강하게 같이 움직여요" : c >= 0.4 ? "꽤 같이 움직여요" : c >= 0.2 ? "약하게 같이 움직여요" : c > -0.2 ? "거의 따로 움직여요" : c > -0.4 ? "약하게 반대로 움직여요" : "뚜렷하게 반대로 움직여요");
+  function pairsBox(its, win, pairs) {
+    const box = el("div", "cmp-corr");
+    box.append(el("div", "cmp-sub", "🔗 같이 움직이는 짝"));
+    const ok = pairs.filter(p => p.c != null).sort((x, y) => Math.abs(y.c) - Math.abs(x.c));
+    const ul = el("ul", "cmp-pairs");
+    for (const p of ok) {
+      const li2 = el("li"), nm = el("span", "cmp-pn");
+      const b1 = el("b", "cmp-letter", p.a), b2 = el("b", "cmp-letter", p.b); b1.style.background = COLORS[p.i]; b2.style.background = COLORS[p.j];
+      nm.append(b1, ` ${its[p.i].name} `, el("span", "cmp-arrow", "↔"), " ", b2, ` ${its[p.j].name}`);
+      const bar = el("span", "cmp-cbar"), f = el("i"); f.style.width = `${Math.round(Math.abs(p.c) * 100)}%`; f.style.background = p.c >= 0 ? "#f97316" : "#14b8a6"; bar.append(f);
+      li2.append(nm, el("span", `cmp-cw ${p.c >= 0.2 ? "pos" : p.c <= -0.2 ? "neg" : ""}`, `${corrWord(p.c)} (${mn(p.c, 2)}${p.monthly ? " · 달 기준" : ""})`), bar);
+      ul.append(li2);
+    }
+    if (ok.length) box.append(ul); else box.append(el("p", "cmp-note", "같이 움직인 정도를 셀 만큼 겹치는 날이 없어요(기간을 늘려 보세요)."));
+    const miss = pairs.filter(p => p.c == null);
+    if (miss.length && ok.length) box.append(el("p", "cmp-note", `자료가 겹치는 날이 모자라 못 센 짝: ${miss.map(p => `${p.a}·${p.b}`).join(", ")}`));
+    box.append(el("p", "cmp-note", "같이 움직임 = 하루(부동산은 달) 움직임이 같은 방향이었던 정도(+1 같이 · 0 따로 · −1 반대로). 반대로 움직이는 것끼리 함께 두면 전체 흔들림이 줄어드는 경향이 있어요(늘 그렇진 않아요). 원인을 뜻하지는 않아요."));
+    const d = el("details", "cmp-more"); d.append(el("summary", null, "표로 보기"), corrTable(its, win)); box.append(d);
+    return box;
+  }
+
+  // ── 상품 카드(표 대신 한눈에) ──
+  const moveWord = (u, it) => (it.rate ? "" : it.monthly ? (u < 1 ? "작은 편" : u < 2.5 ? "보통" : "큰 편") : (u < 0.6 ? "작은 편" : u < 1.5 ? "보통" : "큰 편"));
+  const posWord = p => (p <= 20 ? "바닥 근처" : p < 40 ? "낮은 쪽" : p <= 60 ? "중간" : p < 80 ? "높은 쪽" : "꼭대기 근처");
+  function cards(its, st) {
+    const per = PERIODS.find(p => p[0] === period)?.[1] || "";
+    const grid = el("div", "cmp-cards");
+    its.forEach((it, i) => {
+      const s = st[i], c = el("div", "cmp-card"), nws = newsOf(it);
+      c.style.setProperty("--c", COLORS[i]);
+      const hd = el("div", "cmp-ch"); const lt = el("b", "cmp-letter", LETTERS[i]); lt.style.background = COLORS[i];
+      hd.append(lt, el("span", "cmp-cn", it.name), el("small", "cmp-kind", it.kind === "re" ? "부동산 · 달 값" : it.kind === "stk" ? "종목" : it.kind === "etf" ? "ETF" : KIND_OF.get(it.code) || ""));
+      c.append(hd);
+      if (!s) { c.append(el("p", "cmp-note", it.monthly && period < 91 ? "한 달에 한 번 나오는 값이라 3달 이상에서 보여요." : "이 기간 자료가 없어요.")); grid.append(c); return; }
+      const big = el("div", "cmp-big");
+      big.append(el("small", null, it.monthly ? `${ym(s.from)} → ${ym(s.to)}` : `${per} 동안`), el("b", s.ret > 0 ? "up" : s.ret < 0 ? "down" : null, retTxt(s, it)));
+      c.append(big, el("div", "cmp-now", `지금 ${fmtV(s.last, it)}${s.live ? " 📡 오늘" : ""}${it.monthly ? ` (${ym(s.to)})` : ""}`));
+      const dl = el("dl", "cmp-dl");
+      const row = (k, v, cls2) => { dl.append(el("dt", null, k), el("dd", cls2 || null, v)); };
+      if (s.usual != null) row(it.monthly ? "보통 한 달 흔들림" : "보통 하루 흔들림", `${it.rate ? `±${s.usual.toFixed(3)}%p` : `±${s.usual.toFixed(2)}%`}${moveWord(s.usual, it) ? ` · ${moveWord(s.usual, it)}` : ""}`);
+      if (s.mdd != null) row("가장 크게 빠진 폭", `${mn(s.mdd, 1)}%`, s.mdd <= -10 ? "down" : null);
+      c.append(dl);
+      const pos = el("div", "cmp-posrow");
+      const bar = el("span", "cmp-pos big"), f = el("i"); f.style.left = `${s.pos}%`; bar.append(f);
+      pos.append(el("small", null, "기간 최저"), bar, el("small", null, "최고"));
+      c.append(el("div", "cmp-poslab", `기간 중 위치: ${s.pos}% · ${posWord(s.pos)}`), pos);
+      if (nws.length) {
+        const d = el("details", "cmp-news"); d.append(el("summary", null, `📰 최근 24시간 관련 뉴스 ${nws.length}건`));
+        const ul = el("ul"); for (const n of nws.slice(0, 4)) { const li2 = el("li"); const a = el("a", null, n.tr || n.title); a.href = n.url; a.target = "_blank"; a.rel = "noopener noreferrer"; li2.append(a); ul.append(li2); }
+        d.append(ul); c.append(d);
+      } else c.append(el("div", "cmp-news0", "📰 최근 24시간 관련 뉴스 없음"));
+      const ai = el("div", "cmp-aifc"); ai.dataset.ai = i; c.append(ai);
+      grid.append(c);
+    });
+    return grid;
+  }
+
+  // ── 🤖 AI 해석(누를 때만, 오늘 같은 고르기·기간은 브라우저에 기억) ──
+  const aiKey = () => `${kst(Date.now())}|${period}|${picks.join(",")}`;
+  const aiStore = () => { const m = store.get("cmpAi", {}); return m && typeof m === "object" ? m : {}; };
+  let aiBusy = null;
+  async function aiBody(its, win, st, pairs) {
+    let fc = null;
+    try { fc = globalThis.AINOTE?.load ? (await AINOTE.load())?.fc : null; } catch { /* 예측 없이 */ }
+    const per = PERIODS.find(p => p[0] === period)?.[1] || "";
+    const items = its.map((it, i) => {
+      const s = st[i]; if (!s) return null;
+      const pid = it.kind === "px" && AI_PX.has(it.code) ? it.code : it.kind === "etf" ? `etf:${it.code}` : it.kind === "re" && it.tp === "sale" && it.kd === "apt" ? `re:${it.ar === "11" ? "서울" : "경기"}` : null;
+      const byH = pid && fc?.get(pid);
+      const nws = newsOf(it);
+      return { letter: LETTERS[i], name: it.name, kind: it.kind === "re" ? "부동산" : it.kind === "stk" ? "종목" : it.kind === "etf" ? "ETF" : KIND_OF.get(it.code) || "기타", monthly: !!it.monthly,
+        from: s.from, to: s.to, first: s.first, last: s.last, ret: Math.round(s.ret * (it.rate ? 100 : 10)) / (it.rate ? 100 : 10), ret_unit: it.rate ? "%p" : "%", ret_text: retTxt(s, it),
+        value_text: `${fmtV(s.last, it)}${it.monthly ? ` (${ym(s.to)})` : ""}`, usual: s.usual != null ? Math.round(s.usual * 1000) / 1000 : null, mdd: s.mdd != null ? Math.round(s.mdd * 10) / 10 : null, pos: s.pos, live: s.live,
+        news_n: nws.length, headlines: nws.slice(0, 4).map(n => ({ t: n.tr || n.title, s: n.source_name })),
+        ai: byH ? Object.entries(byH).map(([h, f]) => ({ h, call: f.call, prob: f.prob, exp: f.exp_move })) : [] };
+    }).filter(Boolean);
+    return { period: per, items, pairs: pairs.filter(p => p.c != null).map(p => ({ a: p.a, b: p.b, c: Math.round(p.c * 100) / 100, monthly: p.monthly })) };
+  }
+  function aiBox(its, win, st, pairs) {
+    const box = el("div", "cmp-ai-box");
+    box.append(el("div", "cmp-sub", "🤖 AI 해석"));
+    const out = el("div", "cmp-ai-out");
+    box.append(out);
+    const key = aiKey(), saved = aiStore()[key];
+    const ask = async force => {
+      if (aiBusy) return;
+      out.replaceChildren(el("p", "cmp-ai-wait", "AI 가 숫자와 뉴스를 읽고 있어요… (약 20~30초)"));
+      aiBusy = (async () => {
+        try {
+          const body = await aiBody(its, win, st, pairs);
+          if (body.items.length < 2) throw new Error("이 기간에 값이 있는 상품이 2개 이상이어야 해요");
+          const token = (await db.auth.getSession()).data.session?.access_token;
+          if (!token) throw new Error("로그인이 필요해요");
+          const r = await fetch(`${SUPABASE_URL}/functions/v1/cmp-ai?mode=run`, { method: "POST",
+            headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+          const j = await r.json().catch(() => ({ error: `응답을 읽지 못했어요(${r.status})` }));
+          if (!r.ok || j.error) throw new Error(j.error || `오류 ${r.status}`);
+          const res = { at: Date.now(), note: j.note, cost: j.cost_usd, used: j.used, limit: j.limit, names: its.map(x => x.name) };
+          const m = aiStore(); m[key] = res;
+          for (const k of Object.keys(m).filter(k => !k.startsWith(kst(Date.now())))) delete m[k];   // 오늘 것만 남김
+          store.set("cmpAi", m);
+          if (aiKey() === key) drawAi(out, res, ask);
+        } catch (e) {
+          if (aiKey() !== key) return;
+          out.replaceChildren(el("p", "cmp-ai-err", `AI 해석을 받지 못했어요: ${e.message || e}`));
+          const b = el("button", "cmp-ai-btn", "다시 시도"); b.type = "button"; b.addEventListener("click", () => ask(force)); out.append(b);
+        } finally { aiBusy = null; }
+      })();
+    };
+    if (saved) drawAi(out, saved, ask);
+    else {
+      out.append(el("p", "cmp-ai-intro", "고른 상품들의 숫자·같이 움직인 정도·최근 뉴스 제목·이 사이트 AI 예측을 AI 가 쉬운 말로 풀어 드려요."));
+      const b = el("button", "cmp-ai-btn", "🤖 AI 해석 받기"); b.type = "button"; b.addEventListener("click", () => ask(false));
+      out.append(b, el("small", "cmp-ai-cost", "누를 때만 AI 를 불러요 · 약 20~30초 · 한 번 약 $0.07(Max 플랜 API 크레딧) · 부동산 AI 와 합쳐 하루 20번 · 같은 날 같은 고르기는 다시 안 불러요"));
+    }
+    return box;
+  }
+  function drawAi(out, res, ask) {
+    const n = res.note || {};
+    const parts = [];
+    if (n.headline) parts.push(el("p", "cmp-ai-head", n.headline.text));
+    if (n.overview) parts.push(el("p", "cmp-ai-over", n.overview.text));
+    const lab = l => { const i = LETTERS.indexOf(l), b = el("b", "cmp-letter", l); b.style.background = COLORS[i] || "#888"; return b; };
+    if (n.items?.length) {
+      const ul = el("ul", "cmp-ai-items");
+      for (const x of n.items) { const li2 = el("li"); li2.append(lab(x.letter), " ", el("span", null, x.text)); ul.append(li2); }
+      parts.push(el("div", "cmp-ai-t", "상품마다"), ul);
+    }
+    if (n.pairs?.length) { const ul = el("ul", "cmp-ai-list"); for (const x of n.pairs) ul.append(el("li", null, x.text)); parts.push(el("div", "cmp-ai-t", "🔗 같이·반대로"), ul); }
+    if (n.watch?.length) { const ul = el("ul", "cmp-ai-list"); for (const x of n.watch) ul.append(el("li", null, x.text)); parts.push(el("div", "cmp-ai-t", "👀 지켜볼 것"), ul); }
+    if (n.caution) parts.push(el("p", "cmp-ai-caution", `⚠ ${n.caution}`));
+    const foot = el("div", "cmp-ai-foot");
+    const t = new Date(res.at + 9 * 3600e3).toISOString().slice(11, 16);
+    foot.append(el("small", null, `확신 정도 ${n.confidence || "낮음"} · ${t} 해석${res.cost != null ? ` · $${res.cost}` : ""}${res.used ? ` · 오늘 ${res.used}/${res.limit}번` : ""} · AI 가 쓴 글이라 틀릴 수 있어요. 숫자는 위 카드에서 확인하세요.`));
+    const again = el("button", "cmp-ai-again", "다시 해석 (비용 듦)"); again.type = "button"; again.addEventListener("click", () => ask(true));
+    foot.append(again);
+    parts.push(foot);
+    out.replaceChildren(...parts);
+  }
+
   function picker() {
     const box = el("div", "cmp-pick");
     for (const [g, codes] of GROUPS) {
@@ -420,7 +576,7 @@
     return box;
   }
   function summary(its, win, st) {
-    const box = el("div", "cmp-sum"); box.append(el("div", "cmp-sub", tx("sum")));
+    const box = el("div", "cmp-sum"); box.append(el("div", "cmp-sub", "🧾 숫자로 본 핵심"));
     const ul = el("ul");
     const lab = i => `${LETTERS[i]} ${its[i].name}`;
     const pr = its.map((it, i) => ({ it, i, s: st[i] })).filter(x => x.s && !x.it.rate);
@@ -502,6 +658,44 @@
 .cmp-ct td { text-align: center; min-width: 44px; } .cmp-self { color: var(--muted); }
 .cmp-sum ul { margin: 0; padding-left: 18px; display: grid; gap: 5px; font-size: 13.5px; line-height: 1.55; }
 .cmp-note { margin: 4px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.5; } .cmp-warn { margin: 0; font-size: 12px; color: #f59e0b; font-weight: 700; }
-@media (max-width: 767px) { #compare { overflow: visible; } .cmp-t, .cmp-ct { font-size: 12px; } }`;
+#compare { font-size: 14px; line-height: 1.6; gap: 12px; }
+.cmp-ai-box { border: 1px solid color-mix(in srgb, var(--accent, #6366f1) 55%, var(--line)); border-radius: 14px; padding: 12px 14px; background: color-mix(in srgb, var(--accent, #6366f1) 8%, transparent); }
+.cmp-ai-intro { margin: 0 0 8px; color: var(--muted); font-size: 13.5px; }
+.cmp-ai-btn { font: inherit; font-size: 14px; font-weight: 800; padding: 8px 16px; border-radius: 10px; border: 0; background: var(--accent, #6366f1); color: #fff; cursor: pointer; }
+.cmp-ai-btn:disabled { opacity: .6; } .cmp-ai-cost { display: block; margin-top: 6px; color: var(--muted); font-size: 11.5px; line-height: 1.5; }
+.cmp-ai-wait { margin: 4px 0; color: var(--muted); animation: cmpPulse 1.4s ease-in-out infinite; } @keyframes cmpPulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .cmp-ai-wait { animation: none; } }
+.cmp-ai-err { margin: 0 0 6px; color: #ef4444; }
+.cmp-ai-head { margin: 2px 0 6px; font-size: 17px; font-weight: 800; line-height: 1.45; }
+.cmp-ai-over { margin: 0 0 8px; font-size: 14.5px; line-height: 1.7; }
+.cmp-ai-t { margin: 8px 0 3px; font-size: 12.5px; font-weight: 800; color: var(--muted); }
+.cmp-ai-items, .cmp-ai-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.cmp-ai-items li { display: grid; grid-template-columns: 20px 1fr; gap: 8px; align-items: start; line-height: 1.65; }
+.cmp-ai-items .cmp-letter { margin-top: 3px; }
+.cmp-ai-list li { padding-left: 14px; position: relative; line-height: 1.65; } .cmp-ai-list li::before { content: "•"; position: absolute; left: 2px; color: var(--muted); }
+.cmp-ai-caution { margin: 8px 0 0; font-size: 12.5px; color: #f59e0b; }
+.cmp-ai-foot { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.cmp-ai-foot small { color: var(--muted); font-size: 11.5px; flex: 1 1 220px; }
+.cmp-ai-again { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+.cmp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.cmp-card { border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; align-content: start; }
+.cmp-ch { display: flex; align-items: center; gap: 6px; } .cmp-cn { font-weight: 800; font-size: 15px; flex: 1; min-width: 0; } .cmp-kind { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.cmp-big { display: flex; align-items: baseline; gap: 8px; } .cmp-big small { color: var(--muted); font-size: 12px; } .cmp-big b { font-size: 24px; font-weight: 900; letter-spacing: -0.3px; }
+.cmp-big b.up { color: var(--up, #ef4444); } .cmp-big b.down { color: var(--down, #3b82f6); }
+.cmp-now { font-size: 13px; color: var(--muted); }
+.cmp-dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 4px 0 0; font-size: 13px; }
+.cmp-dl dt { color: var(--muted); } .cmp-dl dd { margin: 0; text-align: right; font-weight: 700; } .cmp-dl dd.down { color: var(--down, #3b82f6); }
+.cmp-poslab { font-size: 12.5px; margin-top: 4px; } .cmp-posrow { display: flex; align-items: center; gap: 6px; } .cmp-posrow small { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.cmp-pos.big { flex: 1; width: auto; height: 8px; border-radius: 4px; background: linear-gradient(90deg, color-mix(in srgb, var(--down, #3b82f6) 35%, var(--line)), var(--line), color-mix(in srgb, var(--up, #ef4444) 35%, var(--line))); }
+.cmp-pos.big i { top: -4px; height: 16px; width: 5px; background: var(--text); }
+.cmp-news summary { cursor: pointer; font-size: 12.5px; color: var(--muted); } .cmp-news ul { margin: 4px 0 0; padding-left: 16px; font-size: 12.5px; } .cmp-news a { color: var(--text); }
+.cmp-news0 { font-size: 12.5px; color: var(--muted); } .cmp-aifc { font-size: 12px; line-height: 1.5; } .cmp-aifc:empty { display: none; }
+.cmp-pairs { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.cmp-pairs li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; }
+.cmp-pn { font-size: 13.5px; } .cmp-arrow { color: var(--muted); } .cmp-cw { font-size: 12.5px; font-weight: 700; color: var(--muted); text-align: right; } .cmp-cw.pos { color: #f97316; } .cmp-cw.neg { color: #14b8a6; }
+.cmp-cbar { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; } .cmp-cbar i { display: block; height: 100%; border-radius: 3px; }
+.cmp-more { margin-top: 2px; } .cmp-more > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--muted); padding: 4px 0; }
+.cmp-sum li { line-height: 1.65; }
+@media (max-width: 767px) { #compare { overflow: visible; } .cmp-pairs li { grid-template-columns: 1fr; } .cmp-cw { text-align: left; } .cmp-t, .cmp-ct { font-size: 12px; } }`;
   document.head.append(css);
 })();
