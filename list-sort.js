@@ -300,4 +300,8 @@
   const th = document.createElement("script");
   th.src = "theme.js";
   document.head.append(th);
+  // 상품 비교 탭(compare.js, 2026-12-03) — 시세 품목·종목·ETF 를 골라 같은 그래프·표·같이 움직이는 정도로 비교
+  const cp = document.createElement("script");
+  cp.src = "compare.js";
+  document.head.append(cp);
 })(typeof globalThis !== "undefined" ? globalThis : this);
