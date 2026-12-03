@@ -11,11 +11,11 @@
   if (typeof db === "undefined" || typeof el !== "function") return;
   const H = 3600e3;
   const TX = {
-    ko: { call: { up: "▲ 상승", down: "▼ 하락", flat: "→ 보합(옛 예측)" }, prob: p => `확률 ${p}%`, exp: v => `예상 ${v}`, hz: { "1w": "1주", "1m": "1달", "3m": "3개월" }, ai: "AI 한마디", fc: "AI 예측",
+    ko: { call: { up: "▲ 상승", down: "▼ 하락", flat: "→ 보합(옛 예측)" }, prob: p => `확률 ${p}%`, exp: v => `예상 ${v}`, hz: { "1d": "내일", "1w": "1주", "1m": "1달", "3m": "3개월" }, ai: "AI 한마디", fc: "AI 예측",
       kinds: { P: "시세", N: "큰 소식", E: "뉴스 주제 → ETF", D: "공시", R: "부동산" }, tip: "AI(Claude)가 이 사이트의 기록 숫자만으로 쓴 참고용 예측·해설이에요. 틀릴 수 있고, 사라·팔라는 뜻이 아니에요." },
-    en: { call: { up: "▲ up", down: "▼ down", flat: "→ flat (old)" }, prob: p => `${p}% likely`, exp: v => `exp. ${v}`, hz: { "1w": "1 wk", "1m": "1 mo", "3m": "3 mo" }, ai: "AI note", fc: "AI forecast",
+    en: { call: { up: "▲ up", down: "▼ down", flat: "→ flat (old)" }, prob: p => `${p}% likely`, exp: v => `exp. ${v}`, hz: { "1d": "next day", "1w": "1 wk", "1m": "1 mo", "3m": "3 mo" }, ai: "AI note", fc: "AI forecast",
       kinds: { P: "Price", N: "Top story", E: "News theme → ETF", D: "Filing", R: "Real estate" }, tip: "Reference forecast/notes written by AI (Claude) from this site's recorded numbers only (in Korean). It can be wrong and is not a recommendation." },
-    ja: { call: { up: "▲ 上昇", down: "▼ 下落", flat: "→ 横ばい（旧）" }, prob: p => `確率${p}%`, exp: v => `予想 ${v}`, hz: { "1w": "1週", "1m": "1か月", "3m": "3か月" }, ai: "AIひとこと", fc: "AI予測",
+    ja: { call: { up: "▲ 上昇", down: "▼ 下落", flat: "→ 横ばい（旧）" }, prob: p => `確率${p}%`, exp: v => `予想 ${v}`, hz: { "1d": "翌日", "1w": "1週", "1m": "1か月", "3m": "3か月" }, ai: "AIひとこと", fc: "AI予測",
       kinds: { P: "相場", N: "大きなニュース", E: "ニューステーマ→ETF", D: "開示", R: "不動産" }, tip: "AI（Claude）が当サイトの記録の数字だけで書いた参考用の予測・解説です（韓国語）。誤りがあり得て、売買の勧めではありません。" },
   };
   const tx = k => (TX[typeof LANG === "string" ? LANG : "ko"] || TX.ko)[k];
@@ -84,7 +84,7 @@
   function fcText(f) { const e = expText(f); return `${tx("call")[f.call]} ${tx("prob")(f.prob)}${e ? ` · ${tx("exp")(e)}` : ""}`; }
   // 예측 한 줄(색: 상승 빨강 · 하락 파랑 — 사용자 요청, 화면 언어의 오름·내림 색 --up/--down): "🔮 1주 ▲ 상승 확률 58% · 예상 +1.5%  |  1달 ▼ 하락 확률 52% · 예상 −0.8%"
   function fcLine(byH) {
-    const hs = ["1w", "1m", "3m"].filter(h => byH?.[h]);
+    const hs = ["1d", "1w", "1m", "3m"].filter(h => byH?.[h]);   // 내일(1d) 2026-12-03 추가
     if (!hs.length) return null;
     const span = el("span");
     span.append("🔮 ");

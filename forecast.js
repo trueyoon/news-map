@@ -10,19 +10,19 @@
   const H = 3600e3;
   const TX = {
     ko: { btn: "🔮 예측", head: "AI 예측 (참고용)", none: "아직 AI 예측이 없어요. 매일 아침 7시 반쯤 만들어져요.", loading: "불러오는 중…", close: "닫기",
-      hz: { "1w": "1주 뒤", "1m": "1달 뒤" }, g: { price: "시세", etf: "뉴스 주제 ETF", re: "부동산 (3개월 뒤 달)" },
+      hz: { "1d": "내일(다음 거래일)", "1w": "1주 뒤", "1m": "1달 뒤" }, g: { price: "시세", etf: "뉴스 주제 ETF", re: "부동산 (3개월 뒤 달)" },
       pend: d => `기준: ${d} 종가(공식 값이 들어오면 채점)`, typ: (h, v) => `(${h} 보통 움직임 ${v})`,
       focus: "🎯 주목할 예측", focusHow: "확률 58% 이상이고 과거 비슷한 상황이 10번 이상 있었던 것만 — 근거가 또렷한 것.",
       noFocus: "🎯 오늘은 근거가 또렷한 예측이 없어요(모두 반반에 가까움). 이런 날은 방향을 단정하지 않는 게 맞아요.",
       hold: n => `😐 판단 보류 — 거의 반반 (${n}개, 눌러서 보기)`, med: "중간값", clamped: "AI 확률을 과거 통계 쪽으로 당김",
       basis: (y, s, h, n, up, p) => `과거 ${Math.round(y)}년, ${s} ${h}: ${n}번 중 ${up}번 상승(${p}%)`,
       how: "읽는 법: \"상승 확률 55%\" = 기간 뒤 값이 지금보다 높을 가능성이 100번 중 55번꼴이라는 뜻(0.5배 오른다는 뜻 아님). \"예상 +1.2%\" = AI가 본 기간 뒤 변화율. 50%에 가까울수록 AI도 잘 모른다는 뜻.",
-      score: (h, n, k, p) => `${h} 예측 성적: ${n}번 채점 중 ${k}번 맞음(${p}%) · 동전 던지기 50%`, noScore: "아직 채점된 예측이 없어요 — 1주 예측은 5거래일 뒤부터 매일 밤 9시 반에 채점돼요.",
+      score: (h, n, k, p) => `${h} 예측 성적: ${n}번 채점 중 ${k}번 맞음(${p}%) · 동전 던지기 50%`, noScore: "아직 채점된 예측이 없어요 — 매일 밤 9시 반에 채점돼요(내일 예측은 다음 거래일 공식 값이 들어온 뒤, 1주 예측은 5거래일 뒤부터).",
       mine: (n, k) => `이 상품 지난 성적 ${k}/${n}`, flip: "이러면 틀려요", base: v => `예측할 때 값 ${v}`, watch: "다음에 볼 것",
       note: "AI(Claude)가 이 사이트의 기록 숫자만으로 낸 예측이에요. 확률은 AI 스스로 매긴 것이고, 채점 기록이 쌓이기 전엔 믿을 만한지 몰라요. 상승·하락 = 기간 뒤 값이 예측할 때 값보다 높을지·낮을지, 확률이 50%에 가까울수록 AI도 잘 모른다는 뜻. 사라·팔라는 뜻이 아니에요.",
       old: d => `${d}일 전 예측` },
     en: { btn: "🔮 Forecast", head: "AI forecast (for reference)", none: "No AI forecast yet. It is made every morning around 7:25 KST.", loading: "Loading…", close: "Close",
-      hz: { "1w": "1 week", "1m": "1 month" }, g: { price: "Prices", etf: "News-theme ETFs", re: "Real estate (month 3 months later)" },
+      hz: { "1d": "Next day", "1w": "1 week", "1m": "1 month" }, g: { price: "Prices", etf: "News-theme ETFs", re: "Real estate (month 3 months later)" },
       pend: d => `baseline: ${d} close (graded once the official value arrives)`, typ: (h, v) => `(usual ${h} move ${v})`,
       focus: "🎯 Forecasts worth noting", focusHow: "Only those at 58%+ with at least 10 similar past situations.",
       noFocus: "🎯 No forecast with clear evidence today (all near 50/50).",
@@ -34,7 +34,7 @@
       note: "Forecast by AI (Claude) using only this site's recorded numbers (text in Korean). Probabilities are the AI's own; until graded records pile up, reliability is unknown. Up/down = whether the value will be higher/lower than at forecast time; near 50% means the AI is unsure. Not a recommendation.",
       old: d => `${d} day(s) old` },
     ja: { btn: "🔮 予測", head: "AI予測（参考）", none: "AI予測はまだありません。毎朝7時半ごろ作られます。", loading: "読み込み中…", close: "閉じる",
-      hz: { "1w": "1週後", "1m": "1か月後" }, g: { price: "相場", etf: "ニューステーマETF", re: "不動産（3か月後の月）" },
+      hz: { "1d": "翌営業日", "1w": "1週後", "1m": "1か月後" }, g: { price: "相場", etf: "ニューステーマETF", re: "不動産（3か月後の月）" },
       pend: d => `基準：${d}の終値（公式値が入ったら採点）`, typ: (h, v) => `（${h}の普段の動き ${v}）`,
       focus: "🎯 注目の予測", focusHow: "確率58%以上かつ過去の似た状況が10回以上あるものだけ。",
       noFocus: "🎯 今日は根拠のはっきりした予測がありません（すべて五分五分に近い）。",
@@ -72,8 +72,9 @@
     return score;
   }
 
-  let hz = local.get("aiFcHz", "1w");
-  if (!["1w", "1m"].includes(hz)) hz = "1w";
+  // 기간 탭 [내일 | 1주 | 1달] — 내일(1d, 다음 거래일)은 2026-12-03 사용자 "1주 단위라 가까운 미래를 알 수 없음"으로 추가, 처음엔 내일
+  let hz = local.get("aiFcHz2", "1d");
+  if (!["1d", "1w", "1m"].includes(hz)) hz = "1d";
   const fmt = v => Number(v).toLocaleString(undefined, { maximumFractionDigits: Math.abs(Number(v)) < 100 ? 2 : 0 });
   function kindOf(pid) { return pid.startsWith("etf:") ? "etf" : pid.startsWith("re:") ? "re" : "price"; }
 
@@ -136,10 +137,13 @@
     parts.push(el("p", "fc-how", tx("how")));
     // [1주 | 1달]
     const seg = el("div", "fc-seg");
-    for (const h of ["1w", "1m"]) {
+    const has1d = (N.forecasts || []).some(f => f.horizon === "1d");   // 옛 예측(내일 칸 없음)이면 [내일] 단추는 흐리게
+    if (hz === "1d" && !has1d) hz = "1w";
+    for (const h of ["1d", "1w", "1m"]) {
       const b = seg.appendChild(el("button", h === hz ? "on" : null, tx("hz")[h]));
       b.type = "button"; b.setAttribute("aria-pressed", String(h === hz));
-      b.addEventListener("click", () => { hz = h; local.set("aiFcHz", h); draw(); });
+      if (h === "1d" && !has1d) { b.disabled = true; b.title = "내일 예측은 다음 아침 예측부터 나와요"; }
+      b.addEventListener("click", () => { hz = h; local.set("aiFcHz2", h); draw(); });
     }
     parts.push(seg);
     // 상품 카드(2026-11-21 사용자 "50%대는 의미 없음"): 🎯 주목할 예측(확률 58% 이상 + 과거 비슷한 상황 10번 이상) → 시세/ETF/부동산 → 😐 판단 보류(55% 미만, 접어 둠)
