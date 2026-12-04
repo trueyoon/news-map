@@ -120,7 +120,7 @@
   let acct = store.get("myAcct", "");
   let view = store.get("myView", "list");   // list 종목 | mix 구성 | risk 위험 | news 소식 (2단계, my-insight.js)
   let focus = null;                          // 소식에서 펼칠 종목 코드
-  const VIEWS = [["list", "📋 종목"], ["mix", "🧩 구성"], ["risk", "⚠️ 위험"], ["news", "📰 소식"]];
+  const VIEWS = [["list", "📋 종목"], ["mix", "🧩 구성"], ["risk", "⚠️ 위험"], ["news", "📰 소식"], ["ai", "🤖 AI 해석"]];
   const ins = () => globalThis.MYINSIGHT;
   function render() {
     if (!onTab()) return;
@@ -198,7 +198,7 @@
     }
     if (rows.length && ins() && view !== "list") {
       const ctx = { rows, S, hidden, short, pct, md, focus: c => { focus = c; render(); } };
-      try { panel.append(view === "mix" ? ins().composition(ctx) : view === "risk" ? ins().risk(ctx) : ins().news(ctx, focus)); }
+      try { panel.append(view === "mix" ? ins().composition(ctx) : view === "risk" ? ins().risk(ctx) : view === "ai" && ins().ai ? ins().ai(ctx) : ins().news(ctx, focus)); }
       catch (e) { console.warn("my-insight", e); panel.append(el("div", "my-err", `계산하지 못했어요: ${e.message}`)); }
       panel.append(el("div", "my-note", "⚠ 지난 값과 지금 값을 정리한 기록이에요. 사라·팔라는 뜻이 아니고, 세금·수수료는 빠져 있어요."));
       if (!focus) panel.scrollTop = keepY;
@@ -499,7 +499,7 @@
 .my-nb:disabled { color: var(--muted); cursor: default; opacity: .7; }
 .my-save { font-weight: 800; border-color: var(--accent, #6366f1) !important; background: color-mix(in srgb, var(--accent, #6366f1) 22%, transparent) !important; }
 .my-msg { font-size: 12.5px; color: var(--muted); min-height: 1.2em; }
-@media (max-width: 600px) { .my-sum { grid-template-columns: 1fr; } .my-val { font-size: 22px; } }
+@media (max-width: 600px) { .my-sum { grid-template-columns: 1fr; } .my-val { font-size: 22px; } .my-views { gap: 3px; } .my-views button { font-size: 12px; padding: 4px 8px; } }
 `;
   document.head.append(css);
 })();
