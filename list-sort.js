@@ -308,4 +308,8 @@
   const sc = document.createElement("script");
   sc.src = "scorecard.js";
   document.head.append(sc);
+  // 내 자산 탭(my-assets.js, 2026-12-04) — 내가 가진 주식·ETF 를 적어 두고 평가액·손익·1년 흐름(본인만 읽는 DB 표)
+  const my = document.createElement("script");
+  my.src = "my-assets.js";
+  document.head.append(my);
 })(typeof globalThis !== "undefined" ? globalThis : this);
