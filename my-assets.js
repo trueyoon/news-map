@@ -118,6 +118,10 @@
   let editing = null;     // null | "new" | id
   let picked = null;      // 찾기에서 고른 종목
   let acct = store.get("myAcct", "");
+  let view = store.get("myView", "list");   // list 종목 | mix 구성 | risk 위험 | news 소식 (2단계, my-insight.js)
+  let focus = null;                          // 소식에서 펼칠 종목 코드
+  const VIEWS = [["list", "📋 종목"], ["mix", "🧩 구성"], ["risk", "⚠️ 위험"], ["news", "📰 소식"]];
+  const ins = () => globalThis.MYINSIGHT;
   function render() {
     if (!onTab()) return;
     const keepY = panel.scrollTop;
@@ -182,6 +186,25 @@
       panel.append(sum);
     }
 
+    // 보기 고르기 (2단계)
+    if (rows.length && ins()) {
+      const vs = el("div", "my-seg my-views");
+      for (const [k, l] of VIEWS) {
+        const b = el("button", k === view ? "on" : null, l); b.type = "button";
+        b.onclick = () => { view = k; focus = null; store.set("myView", k); render(); panel.scrollTop = 0; };
+        vs.append(b);
+      }
+      panel.append(vs);
+    }
+    if (rows.length && ins() && view !== "list") {
+      const ctx = { rows, S, hidden, short, pct, md, focus: c => { focus = c; render(); } };
+      try { panel.append(view === "mix" ? ins().composition(ctx) : view === "risk" ? ins().risk(ctx) : ins().news(ctx, focus)); }
+      catch (e) { console.warn("my-insight", e); panel.append(el("div", "my-err", `계산하지 못했어요: ${e.message}`)); }
+      panel.append(el("div", "my-note", "⚠ 지난 값과 지금 값을 정리한 기록이에요. 사라·팔라는 뜻이 아니고, 세금·수수료는 빠져 있어요."));
+      if (!focus) panel.scrollTop = keepY;
+      return;
+    }
+
     // 담기 단추·칸
     const addBtn = el("button", "my-add", editing === "new" ? "닫기" : "＋ 종목·ETF 담기");
     addBtn.type = "button";
@@ -231,6 +254,12 @@
     }
     if (h.memo) meta.push(`📝 ${h.memo}`);
     if (meta.length) c.append(el("div", "my-meta", meta.join(" · ")));
+    const nc = ins()?.countOf(S.holdings || [], h.code) || 0;
+    if (ins()) {
+      const nb = el("button", "my-nb", nc ? `📰 최근 3일 소식 ${nc}건 보기` : "📰 최근 3일 소식 없음"); nb.type = "button"; nb.disabled = !nc;
+      nb.onclick = () => { view = "news"; focus = h.code; store.set("myView", "news"); render(); };
+      c.append(nb);
+    }
     const act = el("div", "my-act");
     const ed = el("button", null, "고치기"); ed.type = "button"; ed.onclick = () => { editing = h.id; render(); };
     const del = el("button", "my-del", "지우기"); del.type = "button";
@@ -406,7 +435,8 @@
     return f;
   }
 
-  globalThis.MYASSETS = { load, state: () => S };
+  globalThis.MYASSETS = { load, state: () => S, render };
+  { const sc = document.createElement("script"); sc.src = "my-insight.js"; sc.onload = () => render(); document.head.append(sc); }
   if (store.get("myTab", false)) setTimeout(() => showTab("mine"), 0);
   // 로그인 직후 표가 비어 있으면 다시
   setInterval(() => { if (onTab() && !document.hidden && Date.now() - S.at > 5 * 60e3) load(true); }, 60e3);
@@ -463,6 +493,10 @@
 .my-res small, .my-chosen small { color: var(--muted); font-size: 11.5px; }
 .my-chosen { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 15px; }
 .my-link { padding: 2px 10px; font-size: 11.5px; }
+.my-views { position: sticky; top: -10px; z-index: 2; background: var(--panel, var(--bg)); padding: 6px 0; }
+.my-views button { font-size: 13px; padding: 5px 13px; }
+.my-nb { justify-self: start; font: inherit; font-size: 12px; padding: 3px 11px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; }
+.my-nb:disabled { color: var(--muted); cursor: default; opacity: .7; }
 .my-save { font-weight: 800; border-color: var(--accent, #6366f1) !important; background: color-mix(in srgb, var(--accent, #6366f1) 22%, transparent) !important; }
 .my-msg { font-size: 12.5px; color: var(--muted); min-height: 1.2em; }
 @media (max-width: 600px) { .my-sum { grid-template-columns: 1fr; } .my-val { font-size: 22px; } }
