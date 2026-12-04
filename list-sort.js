@@ -308,8 +308,8 @@
   const sc = document.createElement("script");
   sc.src = "scorecard.js";
   document.head.append(sc);
-  // 내 자산 탭(my-assets.js, 2026-12-04) — 내가 가진 주식·ETF 를 적어 두고 평가액·손익·1년 흐름(본인만 읽는 DB 표)
+  // 상품담기 및 비교 탭(cart.js, 2026-12-04) — 주식·ETF·시세·부동산을 담아 두고 골라서 비교 + AI 분석·예측(내일·3일·1주·1달)·채점 (옛 "내 자산" 탭을 바꿈)
   const my = document.createElement("script");
-  my.src = "my-assets.js";
+  my.src = "cart.js";
   document.head.append(my);
 })(typeof globalThis !== "undefined" ? globalThis : this);
