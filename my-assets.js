@@ -68,6 +68,7 @@
   const noTable = e => /PGRST205|42P01|does not exist|Could not find the table/i.test(`${e?.code || ""} ${e?.message || ""}`);
   async function load(force = false) {
     if (S.loading) return;
+    globalThis.MYHOMES?.load(force);       // 🏠 부동산(my-homes.js) — 따로 불러 다 되면 다시 그림
     if (!force && S.holdings && Date.now() - S.at < 5 * 60e3) return render();
     S.loading = true; if (!S.holdings) render();
     try {
@@ -127,7 +128,7 @@
     const keepY = panel.scrollTop;
     panel.replaceChildren();
     const head = el("div", "my-head");
-    head.append(el("h3", "my-h", "💼 내 자산 · 주식·ETF"));
+    head.append(el("h3", "my-h", "💼 내 자산 · 주식·ETF·부동산"));
     const eye = el("button", "my-eye", hidden() ? "👁 금액 보이기" : "🙈 금액 숨기기");
     eye.type = "button"; eye.title = "화면을 남에게 보여 줄 때 금액을 가려요";
     eye.onclick = () => { store.set("myHide", !hidden()); render(); };
@@ -165,6 +166,10 @@
       }
       panel.append(seg);
     }
+
+    // 전체 자산(주식·ETF + 부동산) — 집을 적었을 때만
+    const all = globalThis.MYHOMES?.overall(rows.length ? tot.value : 0);
+    if (all) panel.append(all);
 
     // 합계
     if (rows.length) {
@@ -216,6 +221,9 @@
     if (!rows.length) panel.append(el("div", "my-muted", S.holdings.length ? "이 계좌에 담은 종목이 없어요." : "아직 담은 종목이 없어요. [＋ 종목·ETF 담기]로 가진 주식·ETF 를 적어 보세요."));
     rows.sort((a, b) => (b.value ?? b.cost) - (a.value ?? a.cost));
     for (const r of rows) panel.append(editing === r.h.id ? form(r.h) : card(r, tot.value));
+
+    // 🏠 부동산
+    if (globalThis.MYHOMES) panel.append(MYHOMES.section());
 
     // 흐름
     if (rows.length) panel.append(history(hs));
@@ -437,6 +445,7 @@
 
   globalThis.MYASSETS = { load, state: () => S, render };
   { const sc = document.createElement("script"); sc.src = "my-insight.js"; sc.onload = () => render(); document.head.append(sc); }
+  { const sc = document.createElement("script"); sc.src = "my-homes.js"; sc.onload = () => { if (onTab()) MYHOMES.load(); }; document.head.append(sc); }
   if (store.get("myTab", false)) setTimeout(() => showTab("mine"), 0);
   // 로그인 직후 표가 비어 있으면 다시
   setInterval(() => { if (onTab() && !document.hidden && Date.now() - S.at > 5 * 60e3) load(true); }, 60e3);
