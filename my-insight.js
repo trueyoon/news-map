@@ -405,7 +405,144 @@
     return out;
   }
 
-  globalThis.MYINSIGHT = { classOf, composition, risk, news, countOf, build };
+  // ═════════ 🤖 AI 해석 (3단계) ═════════
+  // 보내는 것 = 비율만(비중·손익 %·1년 변화·흔들림·지역·통화 비율·뉴스 제목·공시 종류·이 사이트 AI 예측). 수량·금액·평균 단가·계좌 이름은 안 보냄.
+  // 함수 my-ai(Claude). 누를 때만 부름, 결과는 이 브라우저에만(localStorage myAi), 같은 날 같은 구성은 다시 안 부름.
+  const r1 = v => (v == null || !isFinite(v) ? null : Math.round(v * 10) / 10), r2 = v => (v == null || !isFinite(v) ? null : Math.round(v * 100) / 100);
+  async function aiBody(ctx) {
+    const { rows, S } = ctx;
+    const rs = rows.map(r => ({ ...r, v: r.value ?? r.cost, c: classOf(r.h) })).filter(r => r.v > 0).sort((a, b) => b.v - a.v).slice(0, 20);
+    const total = rs.reduce((a, r) => a + r.v, 0);
+    const pctOf = r => r.v / total * 100;
+    const b = build(rs, S.prices), per = new Map(), port = {};
+    if (b.use) {
+      const { days, V, rp, ri, use, cols } = b;
+      const tot = use.reduce((a, u, i) => a + Number(u.r.h.qty) * cols[i].at(-1), 0), varP = cov(rp, rp);
+      const contrib = use.map((u, i) => (Number(u.r.h.qty) * cols[i].at(-1) / tot) * cov(ri[i], rp) / (varP || 1)), csum = contrib.reduce((a, x) => a + x, 0) || 1;
+      use.forEach((u, i) => {
+        const c = cols[i], lo = Math.min(...c), hi = Math.max(...c);
+        per.set(u.r.h.code, { y1: r1((c.at(-1) / c[0] - 1) * 100), vol: Math.round(sd(ri[i]) * Math.sqrt(250) * 100), mdd: r1(drawdown(c, days).dd * 100),
+          risk: Math.round(contrib[i] / csum * 100), pos: hi > lo ? Math.round((c.at(-1) - lo) / (hi - lo) * 100) : null });
+      });
+      let wi = 0, bi = 0; rp.forEach((r, i) => { if (r < rp[wi]) wi = i; if (r > rp[bi]) bi = i; });
+      Object.assign(port, { days: rp.length, y1: r1((V.at(-1) / V[0] - 1) * 100), usual: r2(median(rp.map(Math.abs)) * 100), vol: Math.round(sd(rp) * Math.sqrt(250) * 100),
+        mdd: r1(drawdown(V, days).dd * 100), worst: r2(rp[wi] * 100), best: r2(rp[bi] * 100), short: b.short });
+      const km = await loadKospi();
+      if (km?.size) {
+        let last = null; const kv = days.map(d => { if (km.has(d)) last = km.get(d); return last; });
+        const pairs = [];
+        for (let t = 1; t < days.length; t++) if (kv[t] != null && kv[t - 1] != null && km.has(days[t])) pairs.push([rp[t - 1], kv[t] / kv[t - 1] - 1]);
+        if (pairs.length >= 60) {
+          const a = pairs.map(p => p[0]), m = pairs.map(p => p[1]), kFirst = kv.find(v => v != null);
+          Object.assign(port, { beta: r2(cov(a, m) / cov(m, m)), corr: r2(cov(a, m) / (sd(a) * sd(m))), k_y1: r1((kv.at(-1) / kFirst - 1) * 100),
+            k_vol: Math.round(sd(m) * Math.sqrt(250) * 100), k_mdd: r1(drawdown(kv.map(v => v ?? kFirst), days).dd * 100) });
+        }
+      }
+      const ps = [];
+      for (let i = 0; i < use.length; i++) for (let j = i + 1; j < use.length; j++) ps.push({ a: use[i].r.h.name, b: use[j].r.h.name, c: r2(cov(ri[i], ri[j]) / (sd(ri[i]) * sd(ri[j]) || 1)) });
+      ps.sort((x, y) => y.c - x.c);
+      port.pairs = [...ps.filter(p => p.c >= 0.6).slice(0, 4), ...ps.filter(p => p.c <= -0.2).slice(-2)];
+    }
+    const grp = key => group(rs, key).map(x => ({ label: x.label, pct: r1(x.v / total * 100) }));
+    const BY = globalThis.ETFX?.BY, themed = new Map();
+    for (const r of rs) for (const id of r.c.themes) themed.set(id, (themed.get(id) || 0) + r.v);
+    const plTot = rs.reduce((a, r) => a + r.cost, 0), dayTot = rs.reduce((a, r) => a + (r.day ?? 0), 0);
+    Object.assign(port, {
+      pl: plTot > 0 ? r1((total / plTot - 1) * 100) : null, today: total - dayTot > 0 ? r2(dayTot / (total - dayTot) * 100) : null,
+      top1: Math.round(pctOf(rs[0])), top3: Math.round(rs.slice(0, 3).reduce((a, r) => a + pctOf(r), 0)), effN: r1(1 / rs.reduce((a, r) => a + (r.v / total) ** 2, 0)),
+      kinds: grp(r => (r.h.kind === "etf" ? "ETF" : "개별 주식")), assets: grp(r => r.c.asset), regions: grp(r => r.c.region), ccys: grp(r => r.c.ccy),
+      themes: [...themed].sort((a, b) => b[1] - a[1]).map(([id, v]) => ({ label: BY?.get(id)?.ko || id, pct: r1(v / total * 100) })),
+      fx: Math.round(rs.filter(r => !/^원화/.test(r.c.ccy)).reduce((a, r) => a + r.v, 0) / total * 100),
+      lev: Math.round(rs.filter(r => r.c.lev).reduce((a, r) => a + r.v, 0) / total * 100),
+    });
+    const nm = newsMap(rs.map(r => r.h)), ev = await loadEv();
+    let fc = null; try { fc = globalThis.AINOTE?.load ? (await AINOTE.load())?.fc : null; } catch { /* 없이 */ }
+    const items = rs.map(r => {
+      const list = nm.get(r.h.code) || [], st = per.get(r.h.code) || {};
+      const byH = r.h.kind === "etf" ? fc?.get(`etf:${r.h.code}`) : null;
+      return { name: r.h.name, code: r.h.code, kind: r.h.kind, w: r1(pctOf(r)), pl: r1(r.plPct), today: r2(r.n?.pct), ...st,
+        region: r.c.region, asset: r.c.asset, ccy: r.c.ccy, lev: r.c.lev, themes: r.c.themes.map(id => BY?.get(id)?.ko || id),
+        news_n: list.length, headlines: list.filter(x => !x.dart).slice(0, 3).map(x => ({ t: x.it.title, s: x.it.source_name || "", ago: ago(x.t) })),
+        dart: list.filter(x => x.dart?.type).slice(0, 3).map(x => { const e = ev?.get(x.dart.type); return { k: DART_KO[x.dart.type] || x.dart.type, ev: e ? r1(Number(e.med_ab)) : null, n: e?.n ?? null }; }),
+        ai: byH ? Object.entries(byH).filter(([h]) => ["1d", "1w", "1m"].includes(h)).map(([h, f]) => ({ h, call: f.call, prob: f.prob })) : [] };
+    });
+    return { items, port };
+  }
+  let aiPending = null, aiErr = null;
+  const sigOf = rows => rows.map(r => `${r.h.code}:${Math.round((r.value ?? r.cost) / 1e5)}`).sort().join(",");
+  function aiView(ctx) {
+    const out = el("div", "mi");
+    if (!ctx.rows.length) { out.append(el("div", "my-muted", "담은 종목이 있어야 AI 해석을 받을 수 있어요.")); return out; }
+    const box = sec("🤖 AI 해석 (참고용)", "내 구성의 비율·지난 1년 움직임·최근 소식을 AI 가 쉬운 말로 풀어요. 이 구성이 어떤 세상 일(나라·산업·환율·금리·회사 소식)에 기대고 있는지가 중심이에요.");
+    const priv = el("div", "my-priv", "🔒 AI 에는 비율(%)만 보내요 — 수량·금액·평균 단가·계좌 이름은 보내지 않아요. 결과는 이 브라우저에만 남아요.");
+    box.append(priv);
+    const res = el("div", "mi-ai");
+    box.append(res);
+    out.append(box);
+    const saved = store().get("myAi", null), sig = sigOf(ctx.rows), day = isoDay(Date.now());
+    const wait = () => res.replaceChildren(el("div", "my-muted", "AI 가 내 구성과 소식을 읽고 있어요… (약 30~40초)"));
+    const ask = force => { wait(); aiPending = run(force).finally(() => { aiPending = null; }); };
+    const run = async force => {
+      try {
+        const body = await aiBody(ctx);
+        const token = (await db.auth.getSession()).data.session?.access_token;
+        if (!token) throw new Error("로그인이 필요해요");
+        const r = await fetch(`${SUPABASE_URL}/functions/v1/my-ai?mode=run`, { method: "POST",
+          headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || j.error) throw new Error(j.error || `서버 ${r.status}`);
+        const keep = { day, sig, at: Date.now(), res: { note: j.note, facts: j.facts, dropped: j.dropped, cost_usd: j.cost_usd, used: j.used, limit: j.limit, model: j.model }, sent: body };
+        store().set("myAi", keep);
+        if (res.isConnected) draw(keep); else globalThis.MYASSETS?.render?.();   // 기다리는 사이 화면을 다시 그렸으면 새 칸에
+      } catch (e) {
+        aiErr = e.message || String(e);
+        if (!res.isConnected) return globalThis.MYASSETS?.render?.();
+        res.replaceChildren(el("div", "my-err", `AI 해석을 받지 못했어요: ${aiErr}`)); aiErr = null;
+        const b = el("button", "my-btn", "다시 시도"); b.type = "button"; b.onclick = () => ask(force); res.append(b);
+      }
+    };
+    const draw = k => {
+      res.replaceChildren();
+      const n = k.res.note || {}, facts = k.res.facts || [];
+      const nameOf = id => (id === "PF" ? "내 구성" : id === "M" ? "시세" : facts.find(f => f.id === id)?.name || id);
+      const src = ids => el("small", "mi-src", `근거: ${(ids || []).map(nameOf).join(" · ")}`);
+      const line = (x, cls) => { const d = el("div", cls || "mi-ai-l"); d.append(el("span", null, x.text), src(x.fact_ids)); return d; };
+      if (k.sig !== sig) res.append(el("div", "mi-warn mi-line", "⚠ 이 해석을 받은 뒤 구성(종목·값)이 바뀌었어요 — 아래 [다시 해석]으로 새로 받을 수 있어요."));
+      if (n.headline) res.append(el("div", "mi-ai-hl", n.headline.text));
+      if (n.overview) res.append(line(n.overview));
+      const block = (title, xs, f) => { if (!xs?.length) return; const b = el("div", "mi-ai-b"); b.append(el("div", "mi-sub2", title)); for (const x of xs) b.append(f(x)); res.append(b); };
+      block("🔗 내 자산이 기대는 세상 일", n.exposures, x => line(x));
+      block("종목마다", n.items, x => { const d = line(x); d.prepend(el("b", null, `${nameOf(`H_${x.letter}`)} `)); return d; });
+      block("📰 최근 소식과 이어 보면", n.news, x => line(x));
+      block("👀 지켜볼 것", n.watch, x => line(x));
+      block("🙋 스스로 점검해 볼 질문", n.checks, q => el("div", "mi-ai-l", `• ${q}`));
+      if (n.caution) res.append(el("div", "my-note", `⚠ ${n.caution}`));
+      res.append(el("div", "my-note", `확신 정도: ${n.confidence || "낮음"} · ${new Date(k.at).toLocaleString()} · ${k.res.model || ""} · 약 $${Number(k.res.cost_usd || 0).toFixed(3)}${k.res.used ? ` · 오늘 AI ${k.res.used}/${k.res.limit}번(부동산·비교 AI 와 합쳐)` : ""}${k.res.dropped?.length ? ` · 검사에서 뺀 줄 ${k.res.dropped.length}개` : ""}`));
+      res.append(el("div", "my-note", "AI 가 쓴 글이라 틀릴 수 있어요. 사라·팔라는 뜻이 아니고, 숫자는 지난 기록이에요."));
+      const det = el("details", "mi-sent"); det.append(el("summary", null, "AI 에 보낸 내용 보기 (비율만)"), el("pre", null, JSON.stringify(k.sent, null, 1)));
+      res.append(det);
+      const again = el("button", "my-btn", "다시 해석 (비용 듦)"); again.type = "button"; again.onclick = () => ask(true);
+      res.append(again);
+    };
+    if (aiPending) wait();
+    else if (aiErr) { res.append(el("div", "my-err", `AI 해석을 받지 못했어요: ${aiErr}`)); aiErr = null; const b = el("button", "my-btn", "다시 시도"); b.type = "button"; b.onclick = () => ask(true); res.append(b); }
+    else if (saved?.res && saved.day === day) draw(saved);
+    else {
+      if (saved?.res) { const old = el("button", "my-link", `지난 해석 보기 (${saved.day})`); old.type = "button"; old.onclick = () => draw(saved); res.append(old); }
+      const b = el("button", "my-save", "🤖 AI 해석 받기"); b.type = "button"; b.onclick = () => ask(false);
+      res.append(b, el("small", "my-muted", "누를 때만 AI 를 불러요 · 약 30~40초 · 한 번 약 $0.1(Max 플랜 API 크레딧) · 부동산·비교 AI 와 합쳐 하루 20번 · 오늘 받은 해석은 다시 열어도 돈이 안 들어요"));
+      const pv = el("button", "my-link", "보낼 내용 미리 보기"); pv.type = "button";
+      pv.onclick = async () => { const det = el("details", "mi-sent"); det.open = true; det.append(el("summary", null, "AI 에 보낼 내용 (비율만)"), el("pre", null, JSON.stringify(await aiBody(ctx), null, 1))); pv.replaceWith(det); };
+      res.append(pv);
+    }
+    return out;
+  }
+  const store = () => ({
+    get(k, d) { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v == null ? d : v; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 기억 없음 */ } },
+  });
+
+  globalThis.MYINSIGHT = { classOf, composition, risk, news, ai: aiView, aiBody, countOf, build };
 
   const css = document.createElement("style");
   css.textContent = `
@@ -447,6 +584,13 @@
 .mi-tag { justify-self: start; font-size: 11px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
 .mi-tag.key { color: #f59e0b; border-color: color-mix(in srgb, #f59e0b 55%, var(--line)); font-weight: 700; }
 .mi-ev { font-size: 11px; color: var(--muted); }
+.mi-ai { display: grid; gap: 8px; justify-items: start; } .mi-ai > * { justify-self: stretch; } .mi-ai > button { justify-self: start; }
+.mi-ai-hl { font-size: 17px; font-weight: 800; line-height: 1.4; }
+.mi-ai-b { display: grid; gap: 5px; border-top: 1px solid var(--line); padding-top: 7px; }
+.mi-ai-l { font-size: 13.5px; line-height: 1.6; display: grid; gap: 1px; }
+.mi-src { font-size: 10.5px; color: var(--muted); }
+.mi-sent summary { font-size: 12px; color: var(--muted); cursor: pointer; }
+.mi-sent pre { font-size: 10.5px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-all; background: color-mix(in srgb, var(--muted) 10%, transparent); padding: 6px; border-radius: 6px; }
 @media (max-width: 600px) { .mi-pair { grid-template-columns: minmax(0, 1fr) 60px; } .mi-pair b { grid-column: 1 / -1; } }
 `;
   document.head.append(css);
