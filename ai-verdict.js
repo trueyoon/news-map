@@ -128,6 +128,16 @@
   const box = el("section", "av-box"); box.id = "aiVerdict";
   const divider = el("div", "av-div", "📐 아래는 예전 '반영' — 뉴스 규칙으로 매일 07:09 에 미리 남긴 시세 기울기 기록이에요.");
   let hz = store.get("aiVdHz", "1d"); if (!HZ.some(x => x.h === hz)) hz = "1d";
+  // 확신 나누기(사용자 2026-12-05 "A + B 먼저" — A): 확률 58% 이상 = 주목 예측, 54% 이하 = 판단 보류(동전에 가까움), 따로 채점
+  const CONF = [
+    { c: "all", tab: "전체", hint: "모든 예측" },
+    { c: "sure", tab: "🎯 주목 예측", hint: "확률 58% 이상 — AI 가 꽤 자신 있던 것" },
+    { c: "hold", tab: "😐 판단 보류", hint: "확률 54% 이하 — AI 도 반반에 가깝게 본 것" },
+  ];
+  const confOf = r => (r.prob >= 58 ? "sure" : r.prob <= 54 ? "hold" : "mid");
+  let conf = store.get("aiVdConf", "all"); if (!CONF.some(x => x.c === conf)) conf = "all";
+  const pass = r => conf === "all" || confOf(r) === conf;
+  const guarded = r => String(r.reason || "").startsWith("⚖️");
   const daySel = {};                                   // 기간마다 고른 날(이번 화면에서만)
   const open = new Set();                              // 펼친 줄
 
@@ -138,17 +148,36 @@
       el("p", null, "AI 가 그때 \"오를까, 내릴까\"라고 한 예측을 실제 값과 맞춰 봐요. 기간 뒤 값이 예측할 때보다 높으면 상승이 맞음, 낮으면 하락이 맞음이에요."));
     const tabs = el("div", "av-tabs"); tabs.setAttribute("role", "tablist");
     for (const x of HZ) {
-      const n = rows ? rows.filter(r => r.horizon === x.h) : [], g = n.filter(r => r.outcome != null), k = g.filter(r => r.outcome === 1).length;
+      const n = rows ? rows.filter(r => r.horizon === x.h && pass(r)) : [], g = n.filter(r => r.outcome != null), k = g.filter(r => r.outcome === 1).length;
       const b = el("button", hz === x.h ? "on" : null); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(hz === x.h));
       b.append(el("b", null, x.tab), el("small", null, g.length ? `${k}/${g.length} 맞음` : n.length ? "채점 전" : "기록 없음"));
       b.onclick = () => { hz = x.h; store.set("aiVdHz", hz); draw(); };
       tabs.append(b);
     }
     head.append(tabs);
+    // 확신 나누기 줄: 지금 기간 안에서 묶음마다 맞은 수
+    const seg = el("div", "av-conf"); seg.setAttribute("role", "tablist");
+    const inHz = rows ? rows.filter(r => r.horizon === hz) : [];
+    for (const x of CONF) {
+      const xs = inHz.filter(r => x.c === "all" || confOf(r) === x.c), g = xs.filter(r => r.outcome != null), k = g.filter(r => r.outcome === 1).length;
+      const b = el("button", `${conf === x.c ? "on " : ""}c-${x.c}`); b.type = "button"; b.title = x.hint; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(conf === x.c));
+      b.append(el("b", null, x.tab), el("small", null, g.length ? `${k}/${g.length} 맞음 · ${Math.round(k / g.length * 100)}%` : xs.length ? `${xs.length}개 채점 전` : "없음"));
+      b.onclick = () => { conf = x.c; store.set("aiVdConf", conf); draw(); };
+      seg.append(b);
+    }
+    head.append(seg);
+    if (conf !== "all") head.append(el("small", "av-muted", conf === "sure"
+      ? "🎯 AI 가 확률 58% 이상으로 말한 예측만 모았어요. 이런 날이 드물어도, 맞는 비율이 높으면 쓸 만한 신호예요."
+      : "😐 AI 가 54% 이하로 말한 예측이에요 — 'AI 도 잘 모르겠다'는 뜻이라 맞고 틀림이 동전에 가까워도 이상하지 않아요. 참고만 하세요. (55~57% 는 '전체'에서만 보여요)"));
     box.append(head);
     if (err) { box.append(el("p", "av-err", `불러오지 못했어요: ${err.message || err}`)); return; }
     if (!rows) { box.append(el("p", "av-muted", loading ? "불러오는 중…" : "")); return; }
-    const X = HZ.find(x => x.h === hz), mine = rows.filter(r => r.horizon === hz);
+    const X = HZ.find(x => x.h === hz), mine = rows.filter(r => r.horizon === hz && pass(r));
+    if (!mine.length && conf !== "all" && inHz.length) {
+      const p = el("p", "av-empty", `'${X.what}' 예측 중 ${conf === "sure" ? "확률 58% 이상인 주목 예측" : "54% 이하인 판단 보류 예측"}은 아직 없어요. `);
+      const b = el("button", "av-link", "전체 보기"); b.type = "button"; b.onclick = () => { conf = "all"; store.set("aiVdConf", conf); draw(); };
+      p.append(b); box.append(p); return;
+    }
     if (!mine.length) {
       box.append(el("p", "av-empty", hz === "3d" ? "아직 '3일 뒤' 예측이 없어요. 사이트 AI 는 12월 6일 아침부터 3일 뒤도 예측하고, 🛒 상품담기에서 AI 분석을 누르면 바로 생겨요." : `아직 '${X.what}' 예측이 없어요.`));
       return;
@@ -172,7 +201,7 @@
     const xs = mine.filter(r => r.day === day), g = xs.filter(r => r.outcome != null), k = g.filter(r => r.outcome === 1).length, w = xs.length - g.length;
     const sum = el("div", "av-sum");
     const big = el("div", "av-big");
-    big.append(el("small", null, `${mdw(day)}에 한 '${X.what}' 예측`),
+    big.append(el("small", null, `${mdw(day)}에 한 '${X.what}' 예측${conf === "sure" ? " · 🎯 주목 예측만" : conf === "hold" ? " · 😐 판단 보류만" : ""}`),
       el("b", null, g.length ? `${g.length}개 중 ${k}개 맞음` : `${xs.length}개 — 아직 채점 전`),
       el("span", g.length ? (k / g.length > 0.5 ? "av-good" : k / g.length < 0.5 ? "av-bad" : "av-muted") : "av-muted", g.length ? `맞은 비율 ${Math.round(k / g.length * 100)}%${w ? ` · ${w}개는 채점 기다리는 중` : ""}` : `채점: ${dueTxt(xs[0])}`));
     sum.append(big);
@@ -180,7 +209,7 @@
     for (const [n, c, t] of [[k, "hit", "맞음"], [g.length - k, "miss", "틀림"], [w, "wait", "채점 전"]]) if (n) { const s = el("span", c, `${t} ${n}`); s.style.flex = String(n); bar.append(s); }
     sum.append(bar);
     const allG = mine.filter(r => r.outcome != null), allK = allG.filter(r => r.outcome === 1).length;
-    sum.append(el("small", "av-muted", `동전 던지기라면 50%예요. 이 기간 예측 전체(최근 50일): ${allG.length ? `${allG.length}번 중 ${allK}번 맞음 (${Math.round(allK / allG.length * 100)}%)` : "아직 채점된 것 없음"}.`));
+    sum.append(el("small", "av-muted", `동전 던지기라면 50%예요. 이 기간${conf === "sure" ? " 주목 예측" : conf === "hold" ? " 판단 보류 예측" : " 예측"} 전체(최근 50일): ${allG.length ? `${allG.length}번 중 ${allK}번 맞음 (${Math.round(allK / allG.length * 100)}%)` : "아직 채점된 것 없음"}.`));
     // 이 기간(최근 50일) 틀린 이유 모아 보기
     const miss = allG.filter(r => r.outcome === 0);
     if (miss.length) {
@@ -222,6 +251,7 @@
     if (r.outcome != null) v.append(el("small", null, `${fmtV(Number(r.base_value), r.unit)} → ${fmtV(Number(r.target_value), r.unit)} `), el("b", Number(r.move) > 0 ? "up" : Number(r.move) < 0 ? "down" : null, moveTxt(r.move, r.unit)));
     else v.append(el("small", null, `기준 ${r.base_value == null ? "그날 종가" : fmtV(Number(r.base_value), r.unit)} · ${dueTxt(r)}`));
     s.append(v);
+    if (guarded(r)) s.append(el("span", "av-tag t-guard", "⚖️ 규칙으로 바꿈"));
     const cz = causeOf(r);
     if (cz) s.append(el("span", `av-tag ${TAGC[cz.tag] || ""}`, `원인: ${cz.tag}`));
     d.append(s);
@@ -296,12 +326,19 @@
 .av-div { font-size: 12.5px; color: var(--muted); padding: 8px 10px; border-top: 1px dashed var(--line, #2a3340); margin-bottom: 6px; }
 .av-tag { font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--tc, #94a3b8); color: var(--tc, #94a3b8); background: rgba(127, 127, 127, .06); white-space: nowrap; }
 .t-small { --tc: #94a3b8; } .t-mkt { --tc: #38bdf8; } .t-big { --tc: #f59e0b; } .t-dir { --tc: #f472b6; }
+.av-conf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.av-conf button { display: grid; gap: 1px; padding: 6px 6px; border-radius: 10px; border: 1px dashed var(--line, #2a3340); background: transparent; color: var(--text); cursor: pointer; text-align: center; }
+.av-conf button b { font-size: 13px; } .av-conf button small { font-size: 10.5px; color: var(--muted); }
+.av-conf button.on { border-style: solid; border-color: #8b5cf6; background: rgba(139, 92, 246, .18); }
+.av-conf button.c-sure.on { border-color: #f59e0b; background: rgba(245, 158, 11, .16); } .av-conf button.c-hold.on { border-color: #94a3b8; background: rgba(148, 163, 184, .14); }
+.av-link { border: 0; background: none; color: #8b5cf6; font-weight: 700; cursor: pointer; padding: 0; text-decoration: underline; }
+.t-guard { --tc: #a78bfa; }
 .av-whysum { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding-top: 6px; border-top: 1px dashed var(--line, #2a3340); } .av-wide { width: 100%; }
 .av-cause { display: grid; gap: 3px; padding: 8px 10px; border-radius: 9px; background: rgba(239, 68, 68, .07); border: 1px solid rgba(239, 68, 68, .25); }
 .av-cause b { font-size: 13px; } .av-news { font-size: 12.5px; } .av-news a { color: var(--text); }
-html[data-theme="light"] .t-mkt { --tc: #0369a1; } html[data-theme="light"] .t-big { --tc: #b45309; } html[data-theme="light"] .t-dir { --tc: #be185d; } html[data-theme="light"] .t-small { --tc: #64748b; }
+html[data-theme="light"] .t-mkt { --tc: #0369a1; } html[data-theme="light"] .t-big { --tc: #b45309; } html[data-theme="light"] .t-dir { --tc: #be185d; } html[data-theme="light"] .t-small { --tc: #64748b; } html[data-theme="light"] .t-guard { --tc: #6d28d9; }
 html[data-theme="light"] #aiVerdict { --av-hit: #16a34a; --av-miss: #dc2626; }
-@media (max-width: 600px) { .av-tabs button { padding: 7px 3px; } .av-tabs button b { font-size: 13px; } .av-val { margin-left: 30px; width: 100%; text-align: left; } .av-why { padding-left: 12px; } .av-big b { font-size: 19px; } }
+@media (max-width: 600px) { .av-tabs button { padding: 7px 3px; } .av-tabs button b { font-size: 13px; } .av-conf button b { font-size: 12px; } .av-val { margin-left: 30px; width: 100%; text-align: left; } .av-why { padding-left: 12px; } .av-big b { font-size: 19px; } }
 `;
   document.head.append(css);
 })();
