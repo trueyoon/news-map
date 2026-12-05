@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b0f17">
+<title>세계 뉴스 지도 · 회원 관리</title>
+<!-- 운영자 전용 회원 관리(2026-12-06): 가입 신청 승인·거절, 회원 정지·다시 허용, 비밀번호 재설정 링크. 서버가 로그인 표의 이메일로 운영자인지 확인함 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" integrity="sha384-GIdEBaqGN9mNkDkMkzMHW8EKUqtpPIe/sLj1X7DIrnc9uPtLROJgmuDlh+3rBw0j" crossorigin="anonymous">
+<script>try { if (localStorage.getItem("theme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
+<style>
+:root { --bg: #0b0f17; --panel: #111827; --panel2: #172033; --line: #243044; --text: #e6e9ef; --muted: #94a3b8; --accent: #818cf8; --ok: #34d399; --warn: #fbbf24; --err: #f87171; }
+html[data-theme="light"] { --bg: #f5f7fb; --panel: #ffffff; --panel2: #eef1f7; --line: #d8dee9; --text: #111827; --muted: #5b6474; --accent: #6366f1; --ok: #047857; --warn: #b45309; --err: #b91c1c; }
+* { box-sizing: border-box; } [hidden] { display: none !important; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; word-break: keep-all; }
+main { max-width: 860px; margin: 0 auto; padding: 16px 14px 60px; display: grid; gap: 16px; }
+header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+header h1 { margin: 0; font-size: 21px; flex: 1; }
+a { color: var(--accent); }
+button { font: inherit; font-size: 13.5px; cursor: pointer; border-radius: 8px; padding: 7px 12px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
+button.pri { background: var(--accent); border-color: var(--accent); color: #0b0f17; font-weight: 800; }
+html[data-theme="light"] button.pri { color: #fff; }
+button.bad { color: var(--err); border-color: color-mix(in srgb, var(--err) 50%, var(--line)); }
+button:disabled { opacity: .55; cursor: default; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+section h2 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+section h2 .n { font-size: 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; color: var(--muted); }
+section h2 .n.hot { background: var(--accent); color: #0b0f17; border-color: var(--accent); font-weight: 800; }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; border-top: 1px solid var(--line); padding-top: 10px; }
+.row:first-of-type { border-top: 0; padding-top: 0; }
+.who b { font-size: 15px; } .who small { color: var(--muted); font-size: 12.5px; display: block; margin-top: 2px; }
+.why { grid-column: 1 / -1; font-size: 13.5px; color: var(--text); background: var(--bg); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; }
+.acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.tag { font-size: 11.5px; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--line); margin-left: 6px; vertical-align: 1px; }
+.tag.active { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); }
+.tag.suspended { color: var(--err); border-color: color-mix(in srgb, var(--err) 50%, var(--line)); }
+.empty { color: var(--muted); font-size: 13.5px; }
+.note { color: var(--muted); font-size: 12.5px; line-height: 1.6; margin: 0; }
+.share { grid-column: 1 / -1; border: 1px solid var(--accent); border-radius: 10px; padding: 10px; display: grid; gap: 8px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.share textarea { font: inherit; font-size: 13.5px; width: 100%; min-height: 86px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; resize: vertical; }
+.share div { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; } .share small { color: var(--muted); }
+.joinlink { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13.5px; }
+.joinlink code { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 12.5px; word-break: break-all; }
+details summary { cursor: pointer; color: var(--muted); font-size: 13.5px; }
+#err { color: var(--err); font-size: 14px; }
+#gate { text-align: center; padding: 40px 10px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>👥 회원 관리</h1><button id="reload" type="button">새로고침</button><a href="./">← 세계 뉴스 지도</a></header>
+  <div id="gate" hidden></div>
+  <div id="err" role="alert"></div>
+  <div id="body" hidden>
+    <section>
+      <h2>가입 신청 링크</h2>
+      <div class="joinlink"><code id="joinUrl"></code><button type="button" id="copyJoin">복사</button></div>
+      <p class="note">이 주소를 아는 분께 보내면 신청할 수 있어요. 신청이 오면 아래 "새 신청"에 나타나요(한 시간에 전체 10건까지만 받아요).</p>
+    </section>
+    <section id="sPending"><h2>새 신청 <span class="n" id="nPending"></span></h2><div id="lPending"></div></section>
+    <section id="sWaiting"><h2>링크 보냄 · 가입 기다리는 중 <span class="n" id="nWaiting"></span></h2><div id="lWaiting"></div>
+      <p class="note">링크는 한 번만 쓸 수 있고 7일 뒤 만료돼요. 보안을 위해 링크는 만들 때 한 번만 보여요 — 잃어버렸으면 [링크 다시 만들기](예전 링크는 무효).</p></section>
+    <section id="sMembers"><h2>회원 <span class="n" id="nMembers"></span></h2><div id="lMembers"></div>
+      <p class="note">정지하면 그 사람은 로그인할 수 없어요(이미 열어 둔 화면도 2단계 잠금 뒤에는 바로 자료를 못 읽어요). [다시 허용]하면 예전 비밀번호로 다시 쓸 수 있어요.</p></section>
+    <section><details><summary>지난 기록 (거절·취소·가입 완료) <span id="nPast"></span></summary><div id="lPast" style="margin-top:10px"></div></details></section>
+    <p class="note">회원은 운영자와 같은 탭을 모두 봐요. 다만 약관상 개인용인 자료(Fox News·대만 중앙통신 기사, 한국투자증권 당일·10년 시세, 우리은행 금·은 살 때/팔 때)는 운영자에게만 보이고, 누를 때 비용이 드는 AI(비교 해석·집 AI 분석·상품담기 AI)는 회원 한 사람 하루 5번이에요. 상품담기는 사람마다 따로예요.</p>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js" integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
+<script>
+"use strict";
+const SUPABASE_URL = "https://wxdhvgnnodkgsvtgpcth.supabase.co";
+const SUPABASE_KEY = "sb_publishable_AZqM2_2p9WybT729g2EOpg_PIqs6a8-";
+const FN = `${SUPABASE_URL}/functions/v1/members`;
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const when = s => s ? new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(s)) : "";
+const day = s => s ? new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric", day: "numeric" }).format(new Date(s)) : "";
+let shared = {};   // 방금 만든 링크(신청 id·회원 id → {link, text}) — 새로고침 전까지만 화면에
+
+async function api(mode, body = {}) {
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) throw Object.assign(new Error("로그인이 필요해요."), { gate: true });
+  const r = await fetch(`${FN}?mode=${mode}`, { method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify(body) });
+  let j = {}; try { j = await r.json(); } catch {}
+  if (r.status === 403) throw Object.assign(new Error("운영자만 볼 수 있어요."), { gate: true });
+  if (!r.ok || j.error) throw new Error(j.error || `오류 (${r.status})`);
+  return j;
+}
+function gate(msg) {
+  $("body").hidden = true; $("gate").hidden = false;
+  $("gate").replaceChildren(el("p", null, msg), Object.assign(el("a", null, "세계 뉴스 지도에서 로그인하기"), { href: "./" }));
+}
+const btn = (label, cls, fn, confirmText) => {
+  const b = el("button", cls, label); b.type = "button";
+  b.addEventListener("click", async () => {
+    if (confirmText && !confirm(confirmText)) return;
+    b.disabled = true; $("err").textContent = "";
+    try { await fn(); } catch (e) { $("err").textContent = e.message; b.disabled = false; }
+  });
+  return b;
+};
+async function copy(text, b) {
+  try { await navigator.clipboard.writeText(text); const t = b.textContent; b.textContent = "복사됨 ✓"; setTimeout(() => (b.textContent = t), 1500); }
+  catch { prompt("아래 글을 복사하세요", text); }
+}
+function shareBox(s) {
+  const box = el("div", "share"), ta = el("textarea"); ta.value = s.text; ta.readOnly = true;
+  const row = el("div"), c = el("button", "pri", "카톡에 보낼 글 복사"); c.type = "button"; c.addEventListener("click", () => copy(s.text, c));
+  const c2 = el("button", null, "링크만 복사"); c2.type = "button"; c2.addEventListener("click", () => copy(s.link, c2));
+  row.append(c, c2, el("small", null, `${day(s.exp)}까지 · 한 번만 쓸 수 있어요`));
+  box.append(ta, row);
+  return box;
+}
+
+async function load() {
+  $("err").textContent = "";
+  let j;
+  try { j = await api("list"); }
+  catch (e) { if (e.gate) return gate(e.message); $("err").textContent = e.message; return; }
+  $("gate").hidden = true; $("body").hidden = false;
+  const R = j.requests || [], M = j.members || [];
+  const pending = R.filter(r => r.status === "pending");
+  const waiting = R.filter(r => r.status === "approved");
+  const past = R.filter(r => !["pending", "approved"].includes(r.status));
+  $("nPending").textContent = pending.length; $("nPending").classList.toggle("hot", pending.length > 0);
+  $("nWaiting").textContent = waiting.length; $("nMembers").textContent = M.length; $("nPast").textContent = `(${past.length})`;
+
+  const lp = $("lPending"); lp.replaceChildren();
+  if (!pending.length) lp.append(el("p", "empty", "새 신청이 없어요."));
+  for (const r of pending) {
+    const row = el("div", "row"), who = el("div", "who");
+    who.append(el("b", null, r.name), el("small", null, `${r.email} · ${when(r.created_at)} 신청`));
+    const acts = el("div", "acts");
+    acts.append(btn("승인", "pri", async () => { shared[`r${r.id}`] = await api("approve", { id: r.id }); await load(); }),
+      btn("거절", "bad", async () => { await api("reject", { id: r.id }); await load(); }, `${r.name}(${r.email}) 님의 신청을 거절할까요? (30일 뒤 기록이 지워져요)`));
+    row.append(who, acts);
+    if (r.reason) row.append(el("div", "why", r.reason));
+    lp.append(row);
+  }
+
+  const lw = $("lWaiting"); lw.replaceChildren();
+  if (!waiting.length) lw.append(el("p", "empty", "기다리는 사람이 없어요."));
+  for (const r of waiting) {
+    const row = el("div", "row"), who = el("div", "who");
+    const expired = Date.parse(r.code_exp) < Date.now();
+    who.append(el("b", null, `${r.name}${r.kind === "reset" ? " · 비밀번호 재설정" : ""}`), el("small", null, `${r.email} · 링크 ${expired ? "만료됨" : `${day(r.code_exp)}까지`}`));
+    const acts = el("div", "acts");
+    acts.append(btn("링크 다시 만들기", null, async () => { shared[`r${r.id}`] = await api("approve", { id: r.id }); await load(); }, "새 링크를 만들면 예전 링크는 쓸 수 없어요. 만들까요?"),
+      btn("취소", "bad", async () => { await api("cancel", { id: r.id }); await load(); }, "이 링크를 취소할까요?"));
+    row.append(who, acts);
+    if (shared[`r${r.id}`]) row.append(shareBox(shared[`r${r.id}`]));
+    lw.append(row);
+  }
+
+  const lm = $("lMembers"); lm.replaceChildren();
+  if (!M.length) lm.append(el("p", "empty", "아직 회원이 없어요. (운영자 계정은 따로예요)"));
+  for (const m of M) {
+    const row = el("div", "row"), who = el("div", "who"), b = el("b", null, m.name || m.email);
+    b.append(el("span", `tag ${m.status}`, m.status === "active" ? "이용 중" : "정지"));
+    who.append(b, el("small", null, `${m.email} · ${day(m.created_at)} 가입${m.status === "suspended" ? ` · ${day(m.updated_at)} 정지` : ""}`));
+    const acts = el("div", "acts");
+    if (m.status === "active") acts.append(btn("정지", "bad", async () => { await api("suspend", { user_id: m.user_id }); await load(); }, `${m.name || m.email} 님을 이용 정지할까요? 로그인할 수 없게 돼요.`));
+    else acts.append(btn("다시 허용", "pri", async () => { await api("resume", { user_id: m.user_id }); await load(); }));
+    acts.append(btn("비밀번호 재설정 링크", null, async () => { const s = await api("reset", { user_id: m.user_id }); shared[`m${m.user_id}`] = s; await load(); }, "비밀번호를 다시 정하는 링크를 만들까요? (지금 비밀번호는 새로 정할 때까지 그대로예요)"));
+    row.append(who, acts);
+    if (shared[`m${m.user_id}`]) row.append(shareBox(shared[`m${m.user_id}`]));
+    lm.append(row);
+  }
+
+  const ls = $("lPast"); ls.replaceChildren();
+  if (!past.length) ls.append(el("p", "empty", "기록이 없어요."));
+  const ST = { rejected: "거절", canceled: "취소", done: "완료" };
+  for (const r of past.slice(0, 100)) {
+    const row = el("div", "row"), who = el("div", "who");
+    who.append(el("b", null, `${r.name} · ${ST[r.status] || r.status}${r.kind === "reset" ? "(비밀번호 재설정)" : ""}`), el("small", null, `${r.email} · ${when(r.created_at)} 신청 · ${when(r.done_at || r.decided_at)} 처리`));
+    row.append(who, el("div"));
+    ls.append(row);
+  }
+}
+
+$("joinUrl").textContent = new URL("join.html", location.href).href;
+$("copyJoin").addEventListener("click", e => copy($("joinUrl").textContent, e.currentTarget));
+$("reload").addEventListener("click", () => { shared = {}; load(); });
+db.auth.onAuthStateChange((_e, s) => setTimeout(() => (s ? load() : gate("로그인이 필요해요.")), 0));
+</script>
+</body>
+</html>
