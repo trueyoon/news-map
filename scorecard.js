@@ -11,8 +11,8 @@
     get(k, d) { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v == null ? d : v; } catch { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 기억 없음 */ } },
   };
-  const HZ = { all: "전체", "1d": "내일", "1w": "1주", "1m": "1달", "3m": "3개월" };
-  const STEPS_DAYS = { "1d": 1, "1w": 7, "1m": 30, "3m": 150 };   // 채점까지 대략 걸리는 날(달력)
+  const HZ = { all: "전체", "1d": "내일", "3d": "3일", "1w": "1주", "1m": "1달", "3m": "3개월" };
+  const STEPS_DAYS = { "1d": 1, "3d": 4, "1w": 7, "1m": 30, "3m": 150 };   // 채점까지 대략 걸리는 날(달력)
   const kstDay = t => new Date(t + 9 * H).toISOString().slice(0, 10);
   const md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
   const pct = (k, n) => (n ? Math.round((k / n) * 100) : 0);
@@ -81,7 +81,7 @@
     const parts = [head];
     // 기간 탭
     const seg = el("div", "fc-seg sc-seg");
-    for (const h of ["all", "1d", "1w", "1m"]) {
+    for (const h of ["all", "1d", "3d", "1w", "1m"]) {
       const n = h === "all" ? graded.length : graded.filter(r => r.horizon === h).length;
       const b = seg.appendChild(el("button", h === hz ? "on" : null, `${HZ[h]}${n ? ` ${n}` : ""}`));
       b.type = "button"; b.setAttribute("aria-pressed", String(h === hz));
@@ -241,7 +241,7 @@
     const box = el("div", "sc-sec sc-pend");
     box.append(el("h4", null, "⏳ 채점 기다리는 예측"));
     const today = kstDay(Date.now()), ul = el("ul");
-    for (const h of ["1d", "1w", "1m", "3m"]) {
+    for (const h of ["1d", "3d", "1w", "1m", "3m"]) {
       const p = D.rows.filter(r => r.horizon === h && r.outcome == null); if (!p.length) continue;
       const first = p.map(r => r.day).sort()[0], est = kstDay(Date.parse(`${first}T00:00:00Z`) + STEPS_DAYS[h] * DAY);
       const g = D.rows.some(r => r.horizon === h && r.outcome != null);

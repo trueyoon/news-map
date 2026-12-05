@@ -242,8 +242,9 @@
     // ════════════════════ 반영 탭 (3단계) ════════════════════
     // 시세 9개마다: 매일 07:09 에 미리 남긴 규칙상 기울기(검증 전엔 회색) + 보통 움직임 범위 + 채점 결과, 지금 뉴스 흐름, 일정, 계산 방법.
     // 자료: rf_forecasts(기록·채점, 본인만 읽기) · rf_daily(그날 주제 통계) · 화면이 이미 읽은 소식(items)·시세(market). 방향을 색·화살표로 칠하지 않음(이미 일어난 전일 대비만 색).
+    // 2026-12-05 사용자 요청: 탭 이름 "반영" → "AI 판단 결과"(맨 위에 ai-verdict.js 가 "AI 예측, 맞았을까?" 칸을 붙임)
     const TXR = {
-      ko: { tab: "반영", intro: "규칙과 통계로 만든 참고 자료예요. 뉴스가 원인이라는 뜻도, 사고팔라는 뜻도 아니에요.",
+      ko: { tab: "AI 판단 결과", intro: "규칙과 통계로 만든 참고 자료예요. 뉴스가 원인이라는 뜻도, 사고팔라는 뜻도 아니에요.",
         scoreHead: "미리 남긴 기록의 성적", scoreFew: n => `채점 ${n}건 — 판단하기엔 너무 적어요`, scoreLine: (k, n, p, lo, hi) => `맞음 ${k}/${n} (${p}%, 95% 범위 ${lo}~${hi}%)`,
         baseLine: (up, prev) => `같은 날들로 비교: 동전 50% · 항상 오름 ${up} · 전날 방향 그대로 ${prev}`, better: "동전보다 나음(95% 확신)", worse: "동전보다 못함 — 규칙 점검 필요", unclear: "아직 동전과 구분 안 됨",
         wait60: "거래일 60일(약 2027년 1월)쯤 지나야 의미 있는 성적이 나와요. 주말·휴일에 같은 구간을 맞힌 기록은 하나만 셉니다.",
@@ -266,7 +267,7 @@
         loading: "기록을 불러오는 중…", fail: "기록을 불러오지 못했어요 — 지금 뉴스로 계산한 값만 보여요.", weekend: "주말·휴일은 기사 수가 적어 '평소 대비' 값이 덜 정확해요.",
         failOld: "새 기록을 불러오지 못했어요 — 전에 불러온 기록을 보여요.", shortRange: "기간을 24시간이나 3일로 고르면 지금 뉴스 흐름도 계산해요(1·6시간은 하루 기준과 비교할 수 없어요).",
         noBase: n => `기준 부족 (같은 규칙 판 기록 ${n}/5일)`, noLoad: "기록을 못 불러옴", noLive: "아직 기록 전", calNote: "날짜는 발표 기관 현지 날짜예요(미국 발표는 한국 시각으로 다음 날 새벽)." },
-      en: { tab: "News × Prices", intro: "Reference built from rules and statistics. It does not mean the news caused a move, and it is not trading advice.",
+      en: { tab: "AI calls", intro: "Reference built from rules and statistics. It does not mean the news caused a move, and it is not trading advice.",
         scoreHead: "Track record of pre-recorded leans", scoreFew: n => `${n} graded — too few to judge`, scoreLine: (k, n, p, lo, hi) => `Right ${k}/${n} (${p}%, 95% range ${lo}–${hi}%)`,
         baseLine: (up, prev) => `Same days compared: coin 50% · always up ${up} · same as previous day ${prev}`, better: "Better than a coin (95% sure)", worse: "Worse than a coin — rules need a check", unclear: "Not yet distinguishable from a coin",
         wait60: "A meaningful record needs about 60 trading days (around Jan 2027). Records that cover the same weekend/holiday interval count once.",
@@ -289,7 +290,7 @@
         loading: "Loading records…", fail: "Couldn't load records — showing values computed from current news only.", weekend: "Weekends/holidays have fewer stories, so 'vs. usual' values are less precise.",
         failOld: "Couldn't load new records — showing the ones loaded earlier.", shortRange: "Pick 24 hours or 3 days to compute the current news flow too (1/6 hours can't be compared with daily baselines).",
         noBase: n => `No baseline yet (${n}/5 days under the current rules)`, noLoad: "Records not loaded", noLive: "Not recorded yet", calNote: "Dates are the issuer's local dates (US releases fall early next morning in Korea)." },
-      ja: { tab: "反映", intro: "ルールと統計で作った参考資料です。ニュースが原因という意味でも、売買を勧めるものでもありません。",
+      ja: { tab: "AI判断結果", intro: "ルールと統計で作った参考資料です。ニュースが原因という意味でも、売買を勧めるものでもありません。",
         scoreHead: "事前記録の成績", scoreFew: n => `採点${n}件 — 判断するには少なすぎます`, scoreLine: (k, n, p, lo, hi) => `的中 ${k}/${n}（${p}%、95%範囲 ${lo}〜${hi}%）`,
         baseLine: (up, prev) => `同じ日で比較: コイン50% · 常に上昇 ${up} · 前日と同じ方向 ${prev}`, better: "コインより良い（95%確信）", worse: "コインより悪い — ルールの点検が必要", unclear: "まだコインと区別できません",
         wait60: "意味のある成績には約60営業日（2027年1月ごろ）が必要です。週末・休日に同じ区間を当てた記録は1つだけ数えます。",
