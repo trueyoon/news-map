@@ -88,6 +88,82 @@
       pos: hi > lo ? Math.round((last - lo) / (hi - lo) * 100) : null, usual: med(dm), spark: y };
   }
 
+  // 시·구 같은 종류 평당: 최근 3달 vs 1년 전 같은 3달(거래 수 가중) — 한 달 값은 팔린 집 구성에 많이 흔들려서
+  function reTrend(mon) {
+    if (!mon || mon.length < 13) return null;
+    const w = xs => { const n = xs.reduce((t, x) => t + x.n, 0); return n ? xs.reduce((t, x) => t + x.v * x.n, 0) / n : null; };
+    const a = w(mon.slice(-3)), b = w(mon.slice(-15, -12).length ? mon.slice(-15, -12) : mon.slice(0, 3));
+    return a && b ? { pct: (a / b - 1) * 100, until: mon.at(-1).d, n3: mon.slice(-3).reduce((t, x) => t + x.n, 0) } : null;
+  }
+  const areaName = it => { const r = S.regions.get(it.meta?.sgg_cd) || ""; return `${r.split(" ").slice(1).join(" ") || r || "이 시·구"} ${RE_KO[it.meta?.re_kind] || ""}`.trim(); };
+
+  // 🚦 신호 종합 — 지난 숫자와 AI 확률을 규칙으로 센 것(사라·팔라가 아님). 긍정/주의 신호 수로 4가지 중 하나.
+  const VERDICT = {
+    pos: { t: "긍정 신호 우세", i: "🟢", c: "v-pos" }, neg: { t: "주의 신호 우세", i: "🟠", c: "v-neg" },
+    mix: { t: "신호 엇갈림", i: "🟡", c: "v-mix" }, thin: { t: "판단 근거 부족", i: "⚪", c: "v-thin" } };
+  function signals(it) {
+    const d = S.data.get(it.id) || {}, pos = [], neg = [], info = [];
+    const fs = lastFc(it), fc = h => fs.find(f => f.horizon === h);
+    const aiSig = (h, ko) => {
+      const f = fc(h); if (!f) return;
+      if (f.prob >= 55) (f.call === "up" ? pos : neg).push(`AI ${ko} 예측 ${f.call === "up" ? "▲ 상승" : "▼ 하락"} ${f.prob}% (${md(f.day)} 분석)`);
+      else info.push(`AI ${ko} 예측은 반반에 가까워요 (${f.call === "up" ? "상승" : "하락"} ${f.prob}%)`);
+    };
+    if (it.kind === "re") {
+      const p = d.place, t = reTrend(d.mon), jr = d.jr, kind = RE_KO[it.meta?.re_kind] || "집";
+      if (p) {
+        if (!p.trades_12m) neg.push(`이 집 최근 12개월 거래 0건 — 지금 시세를 알기 어렵고 되팔 때 시간이 걸릴 수 있어요`);
+        else if (p.trades_12m <= 2) neg.push(`이 집 거래가 드물어요 (12개월 ${p.trades_12m}건)`);
+        else if (p.trades_12m >= 6) pos.push(`이 집 거래가 꾸준해요 (12개월 ${p.trades_12m}건)`);
+        else info.push(`이 집 12개월 거래 ${p.trades_12m}건`);
+        if (p.build_year) { const age = new Date().getFullYear() - p.build_year; if (age >= 30) info.push(`준공 ${age}년 — 오래된 건물(재건축 기대와 노후 부담이 함께)`); else if (age <= 5) info.push(`준공 ${age}년 — 새 건물`); }
+      }
+      if (t) {
+        if (t.pct >= 3) pos.push(`${areaName(it)} 전체 평당값이 1년 전보다 ${sgn(t.pct)}% (이 집이 아닌 지역 흐름)`);
+        else if (t.pct <= -3) neg.push(`${areaName(it)} 전체 평당값이 1년 전보다 ${sgn(t.pct)}% (이 집이 아닌 지역 흐름)`);
+        else info.push(`${areaName(it)} 전체 평당값은 1년 전과 비슷해요 (${sgn(t.pct)}%)`);
+      }
+      if (jr) {
+        const r = Number(jr.ratio_med), s80 = Number(jr.share80);
+        if (r >= 80) neg.push(`${areaName(it)} 전세가율 중간값 ${r.toFixed(0)}% — 깡통전세 위험이 높은 편`);
+        else if (s80 >= 30) neg.push(`${areaName(it)} 집 중 ${s80.toFixed(0)}%가 전세가율 80% 넘음 — 깡통전세 주의`);
+        else if (r && r < 60) info.push(`${areaName(it)} 전세가율 중간값 ${r.toFixed(0)}% — 낮은 편`);
+        if (jr.chg_med != null && Number(jr.chg_med) <= -3) neg.push(`${areaName(it)} 같은 집 신규 전세값이 내리는 중 (${sgn(Number(jr.chg_med))}%)`);
+      }
+      aiSig("3m", "3개월");
+    } else {
+      const s = stats(d.pts, it);
+      if (s) {
+        const rate = isRate(it), mo = isCoin(it) ? 30 : 21, u = s.usual;
+        if (rate) {
+          info.push(`금리는 '좋고 나쁨'이 보는 사람마다 달라 방향 신호로 세지 않아요 — 1달 ${chgTxt(s.c21, it)}, 1년 ${chgTxt(s.c1y, it)}`);
+        } else {
+          const thr = u ? u * Math.sqrt(mo) * 0.5 : 2;
+          if (s.c21 != null) { if (s.c21 > thr) pos.push(`최근 1달 오름세 (${chgTxt(s.c21, it)})`); else if (s.c21 < -thr) neg.push(`최근 1달 내림세 (${chgTxt(s.c21, it)})`); else info.push(`최근 1달은 보통 범위 안 (${chgTxt(s.c21, it)})`); }
+          if (s.c1y != null) { if (s.c1y >= 15) pos.push(`1년 동안 ${chgTxt(s.c1y, it)} 오름`); else if (s.c1y <= -15) neg.push(`1년 동안 ${chgTxt(s.c1y, it)} 내림`); }
+          if (s.pos != null) { if (s.pos >= 90) neg.push(`1년 중 가장 높은 쪽 (위치 ${s.pos}%) — 되돌림이 나올 수 있어요`); else if (s.pos <= 10) info.push(`1년 중 가장 낮은 쪽 (위치 ${s.pos}%) — 싸 보일 수도, 내림세가 이어질 수도`); }
+          if (u != null) { if (u >= (isCoin(it) ? 4 : 2.5)) neg.push(`하루 흔들림이 큰 편 (보통 ±${u.toFixed(1)}%)`); else if (u <= 0.6) pos.push(`하루 흔들림이 작은 편 (보통 ±${u.toFixed(2)}%)`); }
+        }
+      }
+      aiSig("1m", "1달"); aiSig("1w", "1주");
+    }
+    const nw = newsOf(it).length; if (nw) info.push(`최근 24시간 관련 소식 ${nw}건`);
+    const sc = pos.length - neg.length, tot = pos.length + neg.length;
+    const v = tot < 2 ? "thin" : sc >= 2 ? "pos" : sc <= -2 ? "neg" : "mix";
+    return { v, ...VERDICT[v], pos, neg, info };
+  }
+  function verdictChip(g, big) {
+    const c = el("span", `ct-verdict ${g.c}${big ? " big" : ""}`);
+    c.append(el("b", null, `${g.i} ${g.t}`), el("small", null, ` 긍정 ${g.pos.length} · 주의 ${g.neg.length}`));
+    return c;
+  }
+  function sigList(g) {
+    const w = el("div", "ct-sigs");
+    for (const [xs, cls, ic] of [[g.pos, "s-pos", "＋"], [g.neg, "s-neg", "！"], [g.info, "s-info", "·"]]) for (const t of xs) { const r = el("div", `ct-sig ${cls}`); r.append(el("i", null, ic), el("span", null, t)); w.append(r); }
+    if (!w.children.length) w.append(el("small", "ct-muted", "아직 셀 신호가 없어요."));
+    return w;
+  }
+
   // ── 자료 ──
   let S = { items: null, data: new Map(), runs: [], fcs: [], names: new Map(), regions: new Map(), error: null, at: 0, loading: false };
   let sel = store.get("cartSel", null), runSel = store.get("cartRun", null), running = false, runErr = null;
@@ -103,12 +179,13 @@
     let pts = [];
     if (it.kind === "re") {
       const m = it.meta || {};
-      const p = await db.from("re_places").select("name,build_year,trades_12m,pyeong_12m").eq("kind", m.re_kind).eq("sgg_cd", m.sgg_cd).eq("umd_nm", m.umd_nm).eq("place_key", m.place_key).maybeSingle();
+      const p = await db.from("re_places").select("name,build_year,trades,trades_12m,pyeong_12m,last_date,last_price,last_area").eq("kind", m.re_kind).eq("sgg_cd", m.sgg_cd).eq("umd_nm", m.umd_nm).eq("place_key", m.place_key).maybeSingle();
       const from = new Date(Date.now() + 9 * H); const f0 = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() - 17, 1)).toISOString().slice(0, 10);
       const ms = await db.from("re_monthly_stats").select("ym,trades,median_price_m2").eq("kind", m.re_kind).eq("sgg_cd", m.sgg_cd).gte("ym", f0).order("ym");
       const last = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() - 2, 1)).toISOString().slice(0, 10);
       const mon = (ms.data || []).filter(x => x.ym <= last && x.trades > 0).map(x => ({ d: x.ym, v: Number(x.median_price_m2) * 3.3058, n: x.trades }));
-      return { place: p.data || null, mon };
+      const js = await db.from("re_jeonse_stats").select("day,ratio_med,share80,chg_med,places").eq("kind", m.re_kind).eq("sgg_cd", m.sgg_cd).order("day", { ascending: false }).limit(1);
+      return { place: p.data || null, mon, jr: js.data?.[0] || null };
     }
     if (it.kind === "px") {
       if (HIST_PX.has(it.code)) { const r = await db.from("hist_series").select("d,c").eq("code", it.code).maybeSingle(); if (!r.error && r.data?.d?.length) pts = r.data.d.map((d, i) => ({ d: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`, v: Number(r.data.c[i]) })).filter(p => p.d >= since); }
@@ -201,8 +278,16 @@
     if (!onTab()) return;
     const keepY = panel.scrollTop, open = new Set([...panel.querySelectorAll("details[data-k][open]")].map(d => d.dataset.k));
     panel.replaceChildren();
-    panel.append(el("h3", "ct-h", "🛒 상품담기 및 비교"),
-      el("p", "ct-muted", "주식·ETF·시세 상품·부동산 단지를 담아 두고, 골라서 나란히 비교하거나 AI 에게 앞으로(내일·3일·1주·1달, 부동산은 3개월)를 물어봐요. 추천이 아니라 지난 기록과 확률이에요."));
+    const hero = el("div", "ct-hero");
+    hero.append(el("div", "ct-h", "🛒 상품담기 및 비교"),
+      el("p", null, "주식·ETF·시세·부동산을 담아 두고 나란히 비교해요. 신호를 모아 보고, AI 에게 앞으로(내일~1달, 부동산 3개월)를 물어봐요."));
+    if (S.items) {
+      const g = S.fcs.filter(f => f.outcome != null), h = g.filter(f => f.outcome === 1).length;
+      const st = el("div", "ct-stats");
+      for (const [n, t] of [[S.items.length, "담은 상품"], [`${sel.length}/${MAX_PICK}`, "체크"], [S.runs.length, "AI 분석"], [g.length ? `${Math.round(h / g.length * 100)}%` : "–", g.length ? `채점 ${g.length}번 적중률` : "채점 전"]]) { const b = el("div", "ct-stat"); b.append(el("b", null, String(n)), el("small", null, t)); st.append(b); }
+      hero.append(st);
+    }
+    panel.append(hero);
     if (S.error) {
       panel.append(el("p", "ct-err", noTable(S.error) ? "표가 아직 없어요 — SQL(cart_setup.sql)을 먼저 실행해야 해요." : `불러오지 못했어요: ${S.error.message || S.error}`));
       return;
@@ -210,7 +295,7 @@
     panel.append(addBox());
     if (!S.items) { panel.append(el("p", "empty", S.loading ? "불러오는 중…" : "")); return; }
     panel.append(cartBox());
-    if (S.items.length) panel.append(compareBox(), aiBox());
+    if (S.items.length) panel.append(signalBox(), compareBox(), aiBox());
     panel.append(resultBox(), scoreBox(),
       el("p", "ct-muted", "ⓘ 값: 금융위원회 공공데이터(주식·ETF 종가 — 다음 영업일 오후), 한국투자증권(당일 시세), 이 사이트가 모은 시세, 국토교통부 실거래. AI 예측은 과거 비슷한 상황 통계를 출발점으로 한 확률이고, 투자 권유가 아니에요."));
     for (const d of panel.querySelectorAll("details[data-k]")) if (open.has(d.dataset.k)) d.open = true;
@@ -222,7 +307,7 @@
   function addBox() {
     const box = el("div", "ct-box ct-add");
     const top = el("div", "ct-row");
-    top.append(el("b", null, "＋ 담기"));
+    top.append(el("span", "ct-sec", "＋ 담기"));
     const seg = el("div", "ct-seg");
     for (const [k, t] of [["stock", "📈 주식·ETF"], ["px", "💱 시세"], ["re", "🏠 부동산"]]) {
       const b = el("button", addKind === k ? "on" : null, t); b.type = "button";
@@ -331,7 +416,7 @@
   function cartBox() {
     const box = el("div", "ct-box");
     const head = el("div", "ct-row");
-    head.append(el("b", null, `🛒 장바구니 ${S.items.length}개`), el("small", "ct-muted", `체크한 것 ${sel.length}/${MAX_PICK} — 비교·AI 분석 대상`));
+    head.append(el("span", "ct-sec", `🛒 장바구니 ${S.items.length}개`), el("small", "ct-muted", `체크한 것 ${sel.length}/${MAX_PICK} — 신호·비교·AI 분석 대상`));
     box.append(head);
     if (addMsg && Date.now() - addMsg.at < 8000) box.append(el("small", addMsg.ok ? "ct-ok" : "ct-err", addMsg.t));
     if (!S.items.length) { box.append(el("p", "ct-muted", "아직 비어 있어요. 위 [＋ 담기]에서 주식·ETF·시세·부동산을 담아 보세요.")); return box; }
@@ -348,17 +433,27 @@
       const top = el("div", "ct-ctop"), nm = el("div", "ct-nm");
       nm.append(el("b", null, it.name), el("small", "ct-tag", it.kind === "re" ? RE_KO[it.meta?.re_kind] || "부동산" : KIND_KO[it.kind]));
       top.append(cb, nm, x);
+      c.classList.add(`k-${it.kind === "re" ? "re" : it.kind}`);
       c.append(top);
+      { const g = signals(it), dd = el("details", "ct-sigd"); dd.dataset.k = `s${it.id}`;
+        const sm = el("summary"); sm.append(verdictChip(g)); dd.append(sm, sigList(g)); c.append(dd); }
       if (it.kind === "re") {
         const p = d.place, m = it.meta || {};
         c.append(el("small", "ct-muted", `${S.regions.get(m.sgg_cd) || m.sgg_cd} ${m.umd_nm}${p?.build_year ? ` · ${p.build_year}년` : ""}`));
-        const v = el("div", "ct-val"); v.append(el("b", null, p?.pyeong_12m ? `평당 ${man(p.pyeong_12m)}` : "최근 거래 없음"), el("small", "ct-muted", p ? ` 12개월 거래 ${p.trades_12m}건` : ""));
+        const v = el("div", "ct-val");
+        v.append(el("b", null, p?.pyeong_12m ? `평당 ${man(p.pyeong_12m)}` : "최근 1년 거래 없음"));
         c.append(v);
-        const mon = d.mon || [];
-        if (mon.length >= 13) {   // 최근 3달 vs 1년 전 같은 3달(거래 수 가중) — 한 달 값은 팔린 단지 구성에 많이 흔들려서
-          const w = xs => { const n = xs.reduce((t, x) => t + x.n, 0); return n ? xs.reduce((t, x) => t + x.v * x.n, 0) / n : null; };
-          const a = w(mon.slice(-3)), b = w(mon.slice(-15, -12).length ? mon.slice(-15, -12) : mon.slice(0, 3));
-          c.append(el("small", null, `${S.regions.get(m.sgg_cd)?.split(" ").pop() || "시·구"} ${RE_KO[m.re_kind]} 평당 중간값(최근 3달, 1년 전 대비): ${a && b ? `${sgn((a / b - 1) * 100)}%` : "–"} · ${mon.at(-1).d.slice(2, 7).replace("-", "년 ")}월까지`), spark(mon));
+        const mine = el("div", "ct-mine");
+        mine.append(el("small", "ct-lab", "🏠 이 집"), el("span", null, p ? `12개월 거래 ${p.trades_12m}건 · 3년 ${p.trades ?? "–"}건` : "거래 기록 없음"));
+        if (p?.last_date && p.last_price) mine.append(el("small", "ct-muted", `마지막 거래 ${String(p.last_date).slice(0, 7).replace("-", "년 ")}월 · ${man(Number(p.last_price))}원${p.last_area ? ` (전용 ${Number(p.last_area).toFixed(0)}㎡)` : ""}`));
+        c.append(mine);
+        const mon = d.mon || [], t = reTrend(mon);
+        if (t) {
+          const rg = el("div", "ct-mine ct-region");
+          rg.append(el("small", "ct-lab", `📍 ${areaName(it)} 전체 (이 집 아님)`),
+            el("span", null, `평당 중간값 1년 전 대비 `), el("b", dirCls(t.pct), `${sgn(t.pct)}%`),
+            el("small", "ct-muted", ` · 최근 3달 거래 ${t.n3.toLocaleString()}건 · ${t.until.slice(2, 7).replace("-", "년 ")}월까지`), spark(mon));
+          c.append(rg);
         }
       } else {
         const s = stats(d.pts, it);
@@ -408,13 +503,39 @@
     return w;
   }
 
+  // 🚦 신호 종합(체크한 것)
+  function signalBox() {
+    const its = S.items.filter(x => sel.includes(x.id));
+    const box = el("details", "ct-box ct-sigbox"); box.dataset.k = "sig"; box.open = store.get("cartSigOpen", true);
+    box.ontoggle = () => store.set("cartSigOpen", box.open);
+    const sm = el("summary"); sm.append(el("span", "ct-sec", "🚦 신호 종합"), el("small", "ct-muted", ` 체크한 ${its.length}개`)); box.append(sm);
+    if (!its.length) { box.append(el("p", "ct-muted", "카드의 네모 칸을 체크하면 여기서 신호를 모아 봐요.")); return box; }
+    const ORDER = { pos: 0, mix: 1, neg: 2, thin: 3 };
+    const rows = its.map(it => ({ it, g: signals(it) })).sort((a, b) => ORDER[a.g.v] - ORDER[b.g.v] || (b.g.pos.length - b.g.neg.length) - (a.g.pos.length - a.g.neg.length));
+    const cnt = { pos: 0, mix: 0, neg: 0, thin: 0 }; for (const r of rows) cnt[r.g.v]++;
+    const bar = el("div", "ct-sigbar");
+    for (const k of ["pos", "mix", "neg", "thin"]) if (cnt[k]) { const b = el("span", VERDICT[k].c); b.style.flex = String(cnt[k]); b.title = `${VERDICT[k].t} ${cnt[k]}개`; b.textContent = `${VERDICT[k].i} ${cnt[k]}`; bar.append(b); }
+    box.append(bar);
+    for (const { it, g } of rows) {
+      const r = el("details", `ct-sigrow ${g.c}`); r.dataset.k = `sr${it.id}`;
+      const s = el("summary"); s.append(el("b", null, it.name), el("small", "ct-tag", it.kind === "re" ? RE_KO[it.meta?.re_kind] || "부동산" : KIND_KO[it.kind]), verdictChip(g));
+      const top = [...g.pos.slice(0, 1).map(t => `＋ ${t}`), ...g.neg.slice(0, 1).map(t => `！ ${t}`)];
+      r.append(s);
+      if (top.length) s.append(el("small", "ct-muted ct-sigtop", top.join("   ")));
+      r.append(sigList(g));
+      box.append(r);
+    }
+    box.append(el("small", "ct-muted", "🟢 긍정 신호가 주의 신호보다 2개 이상 많음 · 🟠 주의 신호가 2개 이상 많음 · 🟡 비슷함 · ⚪ 셀 신호가 2개 미만. 오름세·흔들림·1년 위치·AI 확률(55% 이상만)·거래 수·지역 전세가율을 규칙으로 센 거예요. 사라·팔라는 뜻이 아니고 투자 자문이 아니에요 — 결정 전에는 전문가와 확인하세요."));
+    return box;
+  }
+
   // 비교 표(체크한 것)
   function compareBox() {
     const its = S.items.filter(x => sel.includes(x.id) && x.kind !== "re");
     const res = S.items.filter(x => sel.includes(x.id) && x.kind === "re");
     const box = el("details", "ct-box"); box.dataset.k = "cmp"; box.open = store.get("cartCmpOpen", true);
     box.ontoggle = () => store.set("cartCmpOpen", box.open);
-    box.append(el("summary", null, `📊 나란히 비교 (체크한 ${its.length + res.length}개)`));
+    { const sm = el("summary"); sm.append(el("span", "ct-sec", "📊 나란히 비교"), el("small", "ct-muted", ` 체크한 ${its.length + res.length}개`)); box.append(sm); }
     if (!its.length && !res.length) { box.append(el("p", "ct-muted", "카드의 네모 칸을 체크하면 여기서 나란히 비교해요.")); return box; }
     if (its.length) {
       const wrap = el("div", "ct-tw"), t = el("table", "ct-table");
@@ -445,7 +566,8 @@
     }
     for (const it of res) {
       const d = S.data.get(it.id) || {}, p = d.place;
-      box.append(el("p", "ct-sum", `🏠 ${it.name}: ${p?.pyeong_12m ? `평당 ${man(p.pyeong_12m)}, 12개월 거래 ${p.trades_12m}건` : "최근 12개월 거래 없음"} — 부동산은 달 단위 통계라 표 대신 3개월 흐름으로 봐요.`));
+      const t = reTrend(d.mon);
+      box.append(el("p", "ct-sum", `🏠 ${it.name}: 이 집 ${p?.pyeong_12m ? `평당 ${man(p.pyeong_12m)}, 12개월 거래 ${p.trades_12m}건` : `최근 12개월 거래 없음${p?.last_date ? `(마지막 ${String(p.last_date).slice(0, 7)} ${man(Number(p.last_price))}원)` : ""}`}${t ? ` · ${areaName(it)} 전체 평당 1년 ${sgn(t.pct)}%` : ""} — 부동산은 달 단위 통계라 표 대신 따로 봐요.`));
     }
     return box;
   }
@@ -478,10 +600,10 @@
   // AI 결과(고른 회차)
   function resultBox() {
     const box = el("div", "ct-box ct-result");
-    if (!S.runs.length) { box.append(el("b", null, "🤖 AI 분석 결과"), el("p", "ct-muted", "아직 분석한 적이 없어요. 상품을 체크하고 [🤖 AI 분석·예측]을 눌러 보세요.")); return box; }
+    if (!S.runs.length) { box.append(el("span", "ct-sec", "🤖 AI 분석 결과"), el("p", "ct-muted", "아직 분석한 적이 없어요. 상품을 체크하고 [🤖 AI 분석·예측]을 눌러 보세요.")); return box; }
     const run = S.runs.find(r => r.id === runSel) || S.runs[0], note = run.note || {};
     const head = el("div", "ct-row");
-    head.append(el("b", null, "🤖 AI 분석 결과"));
+    head.append(el("span", "ct-sec", "🤖 AI 분석 결과"));
     if (S.runs.length > 1) {
       const s = el("select");
       for (const r of S.runs) { const o = el("option", null, `${md(r.day)} ${new Date(Date.parse(r.at) + 9 * H).toISOString().slice(11, 16)} · ${(r.items || []).map(x => x.name).slice(0, 3).join(", ")}${(r.items || []).length > 3 ? " 외" : ""}`); o.value = r.id; if (r.id === run.id) o.selected = true; s.append(o); }
@@ -496,6 +618,7 @@
     for (const it of run.items || []) {
       const card = el("div", "ct-rcard");
       const rh = el("div", "ct-nm"); rh.append(el("b", "ct-rname", it.name), el("small", "ct-tag", KIND_KO[it.kind])); card.append(rh);
+      card.classList.add(`k-${it.kind}`);
       const sum = (note.items || []).find(x => x.key === it.key);
       if (sum) card.append(el("p", null, sum.text));
       const mine = fcs.filter(f => f.kind === it.kind && f.code === it.code);
@@ -531,7 +654,7 @@
     const box = el("details", "ct-box"); box.dataset.k = "score";
     const g = S.fcs.filter(f => f.outcome != null), wait = S.fcs.filter(f => f.outcome == null);
     const hits = g.filter(f => f.outcome === 1).length;
-    box.append(el("summary", null, `🎯 AI 예측 성적표 — ${g.length ? `${g.length}번 중 ${hits}번 맞음 (${Math.round(hits / g.length * 100)}%)` : "아직 채점된 예측 없음"}`));
+    { const sm = el("summary"); sm.append(el("span", "ct-sec", "🎯 AI 예측 성적표"), el("small", "ct-muted", ` ${g.length ? `${g.length}번 중 ${hits}번 맞음 (${Math.round(hits / g.length * 100)}%)` : "아직 채점된 예측 없음"}`)); box.append(sm); }
     if (!S.fcs.length) { box.append(el("p", "ct-muted", "예측이 쌓이면 기간마다 얼마나 맞았는지 보여 줘요(동전 던지기 50%와 비교).")); return box; }
     const t = el("table", "ct-table"), hr = t.createTHead().insertRow();
     for (const h of ["기간", "채점", "맞음", "맞은 비율", "채점 기다림"]) hr.append(el("th", null, h));
@@ -559,57 +682,112 @@
 #side:not([data-tab="cart"]) #cart { display: none; }
 #side[data-tab="cart"] > :not(.side-top):not(#cart) { display: none !important; }
 #side[data-tab="cart"] #filterBtn { display: none; }
-#cart { padding: 10px 12px 16px; overflow-y: auto; overflow-x: hidden; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; }
+#cart { --ct-line: var(--line, #2a3340); --k-stock: #3b82f6; --k-etf: #8b5cf6; --k-px: #f59e0b; --k-re: #14b8a6; --ct-pos: #22c55e; --ct-neg: #f97316; --ct-mix: #eab308; --ct-thin: #94a3b8;
+  padding: 10px 12px 18px; overflow-y: auto; overflow-x: hidden; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
 #cart .ct-box, #cart .ct-card, #cart .ct-rcard { min-width: 0; }
 #cart, #cart * { word-break: keep-all; overflow-wrap: anywhere; }
-.ct-h { margin: 2px 0 0; font-size: 18px; }
 .ct-muted { color: var(--muted); } small.ct-muted, .ct-muted small { font-size: 11.5px; }
-.ct-err { color: #f87171; font-size: 12.5px; } .ct-ok { color: #34d399; font-size: 12.5px; }
-.ct-box { grid-template-columns: minmax(0, 1fr); background: var(--panel); border: 1px solid var(--line, #2a3340); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
-details.ct-box > summary { cursor: pointer; font-weight: 700; }
+.ct-err { color: #f87171; font-size: 12.5px; } .ct-ok { color: #34d399; font-size: 12.5px; font-weight: 700; }
+/* 머리 */
+.ct-hero { border-radius: 14px; padding: 14px 16px; display: grid; gap: 8px; color: #fff;
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #0d9488 120%); box-shadow: 0 6px 18px rgba(79, 70, 229, .25); }
+.ct-hero .ct-h { font-size: 20px; font-weight: 800; letter-spacing: -.2px; }
+.ct-hero p { margin: 0; font-size: 13px; line-height: 1.55; opacity: .92; }
+.ct-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.ct-stat { background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .22); border-radius: 10px; padding: 6px 8px; display: grid; }
+.ct-stat b { font-size: 17px; } .ct-stat small { font-size: 11px; opacity: .85; }
+/* 칸 */
+.ct-box { grid-template-columns: minmax(0, 1fr); background: var(--panel); border: 1px solid var(--ct-line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 9px; box-shadow: 0 1px 0 rgba(255, 255, 255, .03), 0 4px 14px rgba(0, 0, 0, .12); }
+details.ct-box > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+details.ct-box > summary::-webkit-details-marker { display: none; }
+details.ct-box > summary::after { content: "▾"; margin-left: auto; color: var(--muted); transition: transform .15s; } details.ct-box:not([open]) > summary::after { transform: rotate(-90deg); }
+.ct-sec { font-size: 15.5px; font-weight: 800; letter-spacing: -.2px; }
 .ct-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
-.ct-seg { display: flex; gap: 4px; flex-wrap: wrap; }
-.ct-seg button, .ct-pxg button { border: 1px solid var(--line, #2a3340); background: transparent; color: var(--text); border-radius: 999px; padding: 5px 11px; font-size: 13px; cursor: pointer; }
-.ct-seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-.ct-seg-s button { padding: 3px 10px; font-size: 12.5px; }
-.ct-add input[type=search] { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #2a3340); background: var(--bg); color: var(--text); font-size: 14px; }
-.ct-res { display: grid; gap: 4px; max-height: 300px; overflow-y: auto; }
-.ct-res button { text-align: left; border: 1px solid var(--line, #2a3340); background: transparent; color: var(--text); border-radius: 8px; padding: 6px 9px; cursor: pointer; }
+.ct-seg { display: flex; gap: 4px; flex-wrap: wrap; background: var(--bg); border: 1px solid var(--ct-line); border-radius: 999px; padding: 3px; }
+.ct-seg button, .ct-pxg button { border: 1px solid transparent; background: transparent; color: var(--text); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+.ct-pxg button { border-color: var(--ct-line); }
+.ct-seg button.on { background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-weight: 700; box-shadow: 0 2px 8px rgba(99, 102, 241, .35); }
+.ct-seg-s { align-self: start; } .ct-seg-s button { padding: 3px 10px; font-size: 12.5px; }
+.ct-add input[type=search] { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--ct-line); background: var(--bg); color: var(--text); font-size: 14px; }
+.ct-add input[type=search]:focus { outline: none; border-color: #8b5cf6; box-shadow: 0 0 0 3px rgba(139, 92, 246, .22); }
+.ct-res { display: grid; gap: 5px; max-height: 300px; overflow-y: auto; }
+.ct-res button { text-align: left; border: 1px solid var(--ct-line); background: transparent; color: var(--text); border-radius: 10px; padding: 7px 10px; cursor: pointer; }
 .ct-res button small { color: var(--muted); }
-.ct-res button:hover:not(:disabled), .ct-pxg button:hover:not(:disabled) { border-color: var(--accent); }
+.ct-res button:hover:not(:disabled), .ct-pxg button:hover:not(:disabled) { border-color: #8b5cf6; background: rgba(139, 92, 246, .08); }
 .ct-res button.in, .ct-pxg button.in { opacity: .55; cursor: default; }
 .ct-pxlist { display: grid; gap: 6px; } .ct-pxg { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; } .ct-pxg > small { min-width: 70px; }
-.ct-cards { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
-.ct-card { border: 1px solid var(--line, #2a3340); border-radius: 10px; padding: 8px 10px; display: grid; gap: 4px; align-content: start; }
-.ct-card.on { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
-.ct-ctop { display: flex; gap: 8px; align-items: flex-start; } .ct-ctop input { margin-top: 3px; width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
-.ct-nm { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; } .ct-nm b { font-size: 14.5px; }
-.ct-tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line, #2a3340); border-radius: 999px; padding: 0 7px; }
+/* 장바구니 카드 — 종류마다 색 */
+.ct-cards { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.ct-card { --kc: #6366f1; position: relative; border: 1px solid var(--ct-line); border-radius: 12px; padding: 12px 12px 10px; display: grid; gap: 6px; align-content: start; overflow: hidden;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .035), transparent 60%), var(--panel); transition: transform .12s, box-shadow .12s, border-color .12s; }
+.ct-card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--kc); }
+.ct-card:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(0, 0, 0, .18); }
+.ct-card.on { border-color: var(--kc); box-shadow: 0 0 0 1px var(--kc); }
+.k-stock { --kc: var(--k-stock); } .k-etf { --kc: var(--k-etf); } .k-px { --kc: var(--k-px); } .k-re { --kc: var(--k-re); }
+.ct-ctop { display: flex; gap: 8px; align-items: flex-start; } .ct-ctop input { margin-top: 3px; width: 17px; height: 17px; accent-color: var(--kc, var(--accent)); cursor: pointer; }
+.ct-nm { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; } .ct-nm b { font-size: 15px; }
+.ct-tag { font-size: 11px; font-weight: 700; color: var(--kc, var(--muted)); border: 1px solid var(--kc, var(--ct-line)); border-radius: 999px; padding: 0 8px; background: rgba(127, 127, 127, .06); }
 .ct-x { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; padding: 0 2px; } .ct-x:hover { color: #f87171; }
-.ct-val b { font-size: 18px; } .ct-val span { font-weight: 700; margin-left: 4px; }
+.ct-val b { font-size: 21px; font-weight: 800; letter-spacing: -.3px; } .ct-val span { font-weight: 800; margin-left: 5px; font-size: 14px; }
 .ct-live { color: #34d399; font-weight: 700; font-size: 11.5px; }
-.ct-spark { width: 100%; height: 30px; display: block; }
+.ct-spark { width: 100%; height: 34px; display: block; }
+.ct-mine { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; font-size: 13px; padding: 7px 9px; border-radius: 9px; background: rgba(127, 127, 127, .07); }
+.ct-mine .ct-lab { width: 100%; font-weight: 800; font-size: 11.5px; color: var(--kc); }
+.ct-region { background: transparent; border: 1px dashed var(--ct-line); } .ct-region .ct-lab { color: var(--muted); } .ct-region .ct-spark { width: 100%; }
 .ct-card details summary, .ct-result details summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
 .ct-news { font-size: 12.5px; padding: 2px 0; } .ct-news a { color: var(--text); }
 #cart .up { color: var(--up); } #cart .down { color: var(--down); } #cart .flat { color: var(--muted); }
+/* 신호 */
+.ct-verdict { display: inline-flex; align-items: baseline; gap: 4px; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; border: 1px solid var(--vc); background: var(--vb); color: var(--text); }
+.ct-verdict b { color: var(--vc); } .ct-verdict small { color: var(--muted); font-size: 11px; }
+.ct-verdict.big { font-size: 14px; padding: 4px 12px; }
+.v-pos { --vc: var(--ct-pos); --vb: rgba(34, 197, 94, .12); } .v-neg { --vc: var(--ct-neg); --vb: rgba(249, 115, 22, .12); }
+.v-mix { --vc: var(--ct-mix); --vb: rgba(234, 179, 8, .12); } .v-thin { --vc: var(--ct-thin); --vb: rgba(148, 163, 184, .1); }
+.ct-card .ct-sigd > summary { list-style: none; color: var(--text); } .ct-card .ct-sigd > summary::-webkit-details-marker { display: none; }
+.ct-sigs { display: grid; gap: 3px; margin-top: 6px; }
+.ct-sig { display: flex; gap: 7px; font-size: 12.5px; line-height: 1.5; align-items: baseline; }
+.ct-sig i { flex: none; width: 17px; height: 17px; border-radius: 50%; display: inline-grid; place-items: center; font-style: normal; font-weight: 900; font-size: 11px; color: #fff; }
+.s-pos i { background: var(--ct-pos); } .s-neg i { background: var(--ct-neg); } .s-info i { background: transparent; color: var(--muted); border: 1px solid var(--ct-line); }
+.s-info span { color: var(--muted); }
+.ct-sigbar { display: flex; gap: 3px; border-radius: 999px; overflow: hidden; font-size: 12px; font-weight: 800; }
+.ct-sigbar span { padding: 4px 10px; background: var(--vb); color: var(--vc); border: 1px solid var(--vc); border-radius: 999px; text-align: center; min-width: 46px; }
+.ct-sigrow { border: 1px solid var(--ct-line); border-left: 4px solid var(--vc); border-radius: 10px; padding: 8px 10px; background: rgba(127, 127, 127, .03); }
+.ct-sigrow > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; list-style: none; }
+.ct-sigrow > summary::-webkit-details-marker { display: none; }
+.ct-sigrow > summary > b { font-size: 14px; } .ct-sigrow > summary .ct-verdict { margin-left: auto; }
+.ct-sigtop { width: 100%; }
+/* 표 */
 .ct-tw { overflow-x: auto; } .ct-table { border-collapse: collapse; font-size: 12.5px; width: 100%; white-space: nowrap; }
-.ct-table th, .ct-table td { padding: 5px 7px; border-bottom: 1px solid var(--line, #2a3340); text-align: right; } .ct-table th:first-child { text-align: left; } .ct-table thead th { color: var(--muted); font-weight: 600; }
+.ct-table th, .ct-table td { padding: 6px 8px; border-bottom: 1px solid var(--ct-line); text-align: right; } .ct-table th:first-child { text-align: left; } .ct-table thead th { color: var(--muted); font-weight: 600; }
+.ct-table tbody tr:hover { background: rgba(127, 127, 127, .06); }
 .ct-pos { display: inline-block; position: relative; width: 52px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--down), var(--muted), var(--up)); opacity: .8; vertical-align: middle; }
 .ct-pos i { position: absolute; top: -3px; width: 4px; height: 12px; margin-left: -2px; background: var(--text); border-radius: 2px; }
-.ct-sum { margin: 0; font-size: 13px; }
-.ct-go { font-size: 15px; font-weight: 700; padding: 10px 14px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; cursor: pointer; } .ct-go:disabled { opacity: .55; cursor: default; }
-.ct-hl { font-size: 16px; font-weight: 700; margin: 0; }
-.ct-rcard { border-top: 1px solid var(--line, #2a3340); padding-top: 8px; display: grid; gap: 5px; } .ct-rname { font-size: 14.5px; }
-.ct-rcard p { margin: 0; font-size: 13.5px; line-height: 1.6; }
-.ct-fcrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 5px; }
-.ct-fc { border: 1px solid var(--line, #2a3340); border-radius: 8px; padding: 5px 7px; display: grid; gap: 1px; }
-.ct-fc b { font-size: 14px; } .ct-fc.up b { color: var(--up); } .ct-fc.down b { color: var(--down); } .ct-fc small { font-size: 11.5px; }
+.ct-sum { margin: 0; font-size: 13px; line-height: 1.55; padding: 8px 10px; border-radius: 9px; background: rgba(127, 127, 127, .07); }
+/* AI */
+.ct-ai { background: linear-gradient(135deg, rgba(99, 102, 241, .14), rgba(13, 148, 136, .08)), var(--panel); border-color: rgba(99, 102, 241, .45); }
+.ct-go { font-size: 16px; font-weight: 800; padding: 13px 16px; border-radius: 12px; border: 0; color: #fff; cursor: pointer;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6 60%, #a855f7); box-shadow: 0 6px 18px rgba(99, 102, 241, .35); transition: transform .12s, box-shadow .12s; }
+.ct-go:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(99, 102, 241, .45); } .ct-go:disabled { opacity: .55; cursor: default; box-shadow: none; }
+.ct-result { border-color: rgba(139, 92, 246, .4); }
+.ct-hl { font-size: 17px; font-weight: 800; margin: 0; padding: 10px 12px; border-radius: 10px; background: linear-gradient(90deg, rgba(139, 92, 246, .16), transparent); border-left: 4px solid #8b5cf6; }
+.ct-rcard { --kc: #8b5cf6; border: 1px solid var(--ct-line); border-left: 4px solid var(--kc); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; } .ct-rname { font-size: 15px; }
+.ct-rcard p { margin: 0; font-size: 13.5px; line-height: 1.65; }
+.ct-fcrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 6px; }
+.ct-fc { border: 1px solid var(--ct-line); border-radius: 10px; padding: 6px 8px; display: grid; gap: 1px; background: rgba(127, 127, 127, .05); }
+.ct-fc.up { background: color-mix(in srgb, var(--up) 12%, transparent); border-color: color-mix(in srgb, var(--up) 45%, transparent); }
+.ct-fc.down { background: color-mix(in srgb, var(--down) 12%, transparent); border-color: color-mix(in srgb, var(--down) 45%, transparent); }
+.ct-fc b { font-size: 14.5px; } .ct-fc.up b { color: var(--up); } .ct-fc.down b { color: var(--down); } .ct-fc small { font-size: 11.5px; }
 .ct-fcs.small .ct-fcrow { grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: 3px; } .ct-fcs.small .ct-fc { padding: 3px 5px; } .ct-fcs.small .ct-fc b { font-size: 12.5px; }
 .ct-hit { color: #34d399; } .ct-miss { color: #f87171; }
-.ct-why { display: grid; gap: 2px; font-size: 12.5px; padding: 5px 0; border-bottom: 1px dashed var(--line, #2a3340); }
-.ct-list { display: grid; gap: 3px; font-size: 13px; }
-.ct-result select { max-width: 60%; background: var(--bg); color: var(--text); border: 1px solid var(--line, #2a3340); border-radius: 6px; padding: 3px 6px; font-size: 12px; }
-@media (max-width: 600px) { .ct-cards { grid-template-columns: 1fr; } .ct-seg button { padding: 4px 9px; font-size: 12.5px; } .ct-result select { max-width: 100%; } }
+.ct-why { display: grid; gap: 2px; font-size: 12.5px; padding: 6px 0; border-bottom: 1px dashed var(--ct-line); }
+.ct-list { display: grid; gap: 4px; font-size: 13px; padding: 8px 10px; border-radius: 10px; background: rgba(127, 127, 127, .06); }
+.ct-result select { max-width: 60%; background: var(--bg); color: var(--text); border: 1px solid var(--ct-line); border-radius: 8px; padding: 4px 8px; font-size: 12px; }
+html[data-theme="light"] .ct-box { box-shadow: 0 1px 3px rgba(15, 23, 42, .06), 0 4px 14px rgba(15, 23, 42, .05); }
+html[data-theme="light"] .ct-card { background: #fff; }
+html[data-theme="light"] #cart { --ct-pos: #15803d; --ct-neg: #c2410c; --ct-mix: #a16207; --ct-thin: #64748b; }
+@media (prefers-reduced-motion: reduce) { .ct-card, .ct-go { transition: none; } .ct-card:hover, .ct-go:hover { transform: none; } }
+@media (max-width: 600px) { .ct-cards { grid-template-columns: 1fr; } .ct-seg button { padding: 4px 9px; font-size: 12.5px; } .ct-result select { max-width: 100%; }
+  .ct-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ct-hero .ct-h { font-size: 18px; } .ct-sigrow > summary .ct-verdict { margin-left: 0; } }
 `;
   document.head.append(css);
 })();
