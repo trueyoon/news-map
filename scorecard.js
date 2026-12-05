@@ -57,11 +57,13 @@
     if (data && Date.now() - dataAt < 10 * 60e3) return data;
     const rows = [];
     for (let off = 0; off < 20000; off += 1000) {
-      const r = await db.from("ai_forecasts").select("day,pid,horizon,name,call,prob,unit,move,outcome,target_date").order("day").order("pid").range(off, off + 999);
+      const r = await db.from("ai_forecasts").select("day,pid,horizon,name,call,prob,unit,move,band,outcome,target_date").order("day").order("pid").range(off, off + 999);
       if (r.error) throw r.error;
       rows.push(...(r.data || []));
       if (!r.data || r.data.length < 1000) break;
     }
+    // E 무승부(2026-12-05): 실제 변화가 그 기간 보통 움직임의 절반(band) 안이면 맞음·틀림에서 빼고 따로 셈(화면에서만 outcome 2)
+    for (const r of rows) if (r.outcome != null && r.band != null && Number(r.band) > 0 && Math.abs(Number(r.move)) < Number(r.band)) r.outcome = 2;
     let re = [];
     try { const r = await db.from("re_forecasts").select("day,zone,outcome,target_months").limit(2000); if (!r.error) re = r.data || []; } catch { /* 없음 */ }
     data = { rows, re }; dataAt = Date.now();
@@ -89,6 +91,8 @@
     }
     parts.push(seg);
     const G = hz === "all" ? graded : graded.filter(r => r.horizon === hz);
+    const nDraw = (hz === "all" ? D.rows : D.rows.filter(r => r.horizon === hz)).filter(r => r.outcome === 2).length;
+    if (nDraw) parts.push(el("p", "sc-draw", `🤝 무승부 ${nDraw}번은 빼고 셌어요 — 실제 변화가 그 기간 보통 움직임의 절반도 안 돼 방향이 거의 우연으로 갈린 것이에요.`));
     if (!G.length) parts.push(el("p", "sc-empty", `아직 채점된 ${HZ[hz]} 예측이 없어요. 아래 "채점 기다리는 예측"에서 첫 채점 예정일을 볼 수 있어요.`));
     else parts.push(verdict(G), calib(G), dirs(G), trend(G), byProduct(G), recent(G));
     parts.push(pending(D));
@@ -97,6 +101,7 @@
     how.append(el("b", null, "읽는 법 · 한계"), el("ul", null));
     for (const t of [
       "맞음 = 예측한 기간 뒤 값이 예측할 때보다 높으면 '상승' 맞음, 낮으면 '하락' 맞음. 매일 밤 9시 반에 자동 채점(AI 를 부르지 않아 비용 없음).",
+      "무승부 = 실제 변화가 그 기간 보통 움직임의 절반도 안 되는 것. 우연을 실력으로 세지 않으려고 맞음·틀림 셈에서 빼요.",
       "실력 범위 = 표본이 적을 때 진짜 맞히는 비율이 있을 법한 범위(95%). 이 범위가 50% 위로 올라가야 '동전보다 낫다'고 말할 수 있어요.",
       "같은 날 여러 상품이 함께 오르내리면(예: 증시 급락일) 여러 예측이 한꺼번에 맞거나 틀려요 → 실제로 독립된 표본은 숫자보다 적어요. 몇 주 운이 좋거나 나쁠 수 있어요.",
       "'늘 상승이라고 했다면' = 아무 생각 없이 매번 상승이라고 했을 때의 맞은 비율. 오르는 장에서는 이 값이 높아서, AI 가 이것보다 나아야 의미가 있어요.",
@@ -292,6 +297,7 @@
 .sc-more { display: block; margin: -2px 0 8px; background: none; border: 0; padding: 0; color: var(--accent, #6366f1); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
 .sc-seg { margin: 10px 0 8px; }
 .sc-empty { color: var(--muted); padding: 10px 2px; }
+.sc-draw { margin: 0; font-size: 12.5px; color: var(--muted); padding: 6px 9px; border-radius: 8px; background: rgba(148, 163, 184, .1); }
 .sc-verdict { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; background: color-mix(in srgb, var(--accent, #6366f1) 6%, transparent); }
 .sc-big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .sc-big b { font-size: 34px; font-weight: 900; letter-spacing: -0.5px; line-height: 1.1; } .sc-big b.good { color: #22c55e; } .sc-big b.bad { color: #ef4444; }

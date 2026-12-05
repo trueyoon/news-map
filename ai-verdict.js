@@ -4,6 +4,8 @@
 // - 기간 탭 [1일 전 | 3일 전 | 1주 전 | 1달 전] = 그 기간 예측(1d·3d·1w·1m). 날짜 칩으로 "언제 한 예측"을 고름(처음엔 채점이 끝난 가장 최근 날)
 //   → 맞음/틀림/채점 전 수 + 틀린 이유 모아 보기 + 상품마다 예측(▲▼ 확률) · 기준값 → 결과값 · 실제 변화 · ✅❌⏳ · 왜 그렇게 봤나(펼치기)
 // - 사이트 AI 의 3일 뒤(3d) 예측은 2026-12-06 아침부터(ai-brief 판 7). 그 전 날은 상품담기 예측만.
+// - E 무승부(2026-12-05): 실제 변화가 그 기간 보통 움직임의 절반(band) 안이면 맞음·틀림에서 빼고 "무승부"로 따로 셈(outcome 을 화면에서만 2 로 둠, DB 는 그대로)
+// - 🧠 AI 돌아보기(2026-12-05 사용자 "AI 는 무엇을 보고 판단했으나 실제로는 무엇 때문에"): ai_reviews(ai-review 함수가 매일 22:05 만듦)를 틀린 줄에 붙임
 (() => {
   if (typeof db === "undefined" || typeof el !== "function" || typeof $ !== "function") return;
   const H = 36e5, DAY = 24 * H;
@@ -98,7 +100,10 @@
   }
 
   // ── 자료(10분 기억) ──
-  let rows = null, at = 0, loading = false, err = null;
+  let rows = null, at = 0, loading = false, err = null, reviews = new Map();
+  const isG = r => r.outcome === 0 || r.outcome === 1;          // 맞음·틀림이 갈린 것(무승부 2·채점 전 빼고)
+  const isDone = r => r.outcome != null;                        // 채점 끝(무승부 포함)
+  const drawTxt = n => (n ? ` · 무승부 ${n}` : "");
   async function pages(q, n = 5) {
     const out = [];
     for (let off = 0; off < n * 1000; off += 1000) { const r = await q().range(off, off + 999); if (r.error) throw r.error; out.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break; }
@@ -109,15 +114,18 @@
     loading = true; err = null; draw();
     const since = kstDay(Date.now() - 50 * DAY);
     try {
-      const [a, c] = await Promise.all([
+      const [a, c, rv] = await Promise.all([
         pages(() => db.from("ai_forecasts").select("day,slot,pid,horizon,name,call,prob,reason,flip,unit,band,base_value,base_date,steps,target_date,target_value,move,outcome").in("horizon", ["1d", "3d", "1w", "1m"]).gte("day", since).order("day", { ascending: false })),
-        pages(() => db.from("cart_forecasts").select("day,made_at,kind,code,name,horizon,call,prob,reason,flip,unit,band,base_value,base_date,steps,target_date,target_value,move,outcome").in("horizon", ["1d", "3d", "1w", "1m"]).gte("day", since).order("made_at", { ascending: false }), 3).catch(() => []),
+        pages(() => db.from("cart_forecasts").select("id,day,made_at,kind,code,name,horizon,call,prob,reason,flip,unit,band,base_value,base_date,steps,target_date,target_value,move,outcome").in("horizon", ["1d", "3d", "1w", "1m"]).gte("day", since).order("made_at", { ascending: false }), 3).catch(() => []),
+        db.from("ai_reviews").select("src,fid,review,made_at").gte("day", since).limit(3000).then(r => (r.error ? [] : r.data || []), () => []),
       ]);
-      const out = a.map(r => ({ ...r, src: "ai", key: `ai|${r.pid}`, coin: COIN.has(r.pid) }));
+      reviews = new Map(rv.map(x => [`${x.src}|${x.fid}`, x]));
+      const out = a.map(r => ({ ...r, src: "ai", key: `ai|${r.pid}`, fid: `${r.day}|${r.slot}|${r.pid}|${r.horizon}`, coin: COIN.has(r.pid) }));
       const seen = new Set();   // 상품담기: 같은 날 같은 상품을 여러 번 분석했으면 가장 늦은 것 하나만
-      for (const r of c) { const k = `${r.day}|${r.kind}|${r.code}|${r.horizon}`; if (seen.has(k)) continue; seen.add(k); out.push({ ...r, src: "cart", key: `cart|${r.kind}|${r.code}`, coin: r.kind === "px" && COIN.has(r.code) }); }
+      for (const r of c) { const k = `${r.day}|${r.kind}|${r.code}|${r.horizon}`; if (seen.has(k)) continue; seen.add(k); out.push({ ...r, src: "cart", key: `cart|${r.kind}|${r.code}`, fid: String(r.id), coin: r.kind === "px" && COIN.has(r.code) }); }
+      for (const r of out) if (r.outcome != null && r.band != null && Number(r.band) > 0 && Math.abs(Number(r.move)) < Number(r.band)) { r.was = r.outcome; r.outcome = 2; }   // E: 작은 움직임 = 무승부
       rows = out; at = Date.now();
-      const g = out.filter(r => r.outcome != null), st = c => { const x = g.filter(r => r.call === c); return { n: x.length, k: x.filter(r => r.outcome === 1).length }; };
+      const g = out.filter(isG), st = c => { const x = g.filter(r => r.call === c); return { n: x.length, k: x.filter(r => r.outcome === 1).length }; };
       callStat = { up: st("up"), down: st("down") };
     } catch (e) { err = e; }
     loading = false; draw();
@@ -148,9 +156,9 @@
       el("p", null, "AI 가 그때 \"오를까, 내릴까\"라고 한 예측을 실제 값과 맞춰 봐요. 기간 뒤 값이 예측할 때보다 높으면 상승이 맞음, 낮으면 하락이 맞음이에요."));
     const tabs = el("div", "av-tabs"); tabs.setAttribute("role", "tablist");
     for (const x of HZ) {
-      const n = rows ? rows.filter(r => r.horizon === x.h && pass(r)) : [], g = n.filter(r => r.outcome != null), k = g.filter(r => r.outcome === 1).length;
+      const n = rows ? rows.filter(r => r.horizon === x.h && pass(r)) : [], g = n.filter(isG), k = g.filter(r => r.outcome === 1).length;
       const b = el("button", hz === x.h ? "on" : null); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(hz === x.h));
-      b.append(el("b", null, x.tab), el("small", null, g.length ? `${k}/${g.length} 맞음` : n.length ? "채점 전" : "기록 없음"));
+      b.append(el("b", null, x.tab), el("small", null, g.length ? `${k}/${g.length} 맞음` : n.some(isDone) ? "무승부뿐" : n.length ? "채점 전" : "기록 없음"));
       b.onclick = () => { hz = x.h; store.set("aiVdHz", hz); draw(); };
       tabs.append(b);
     }
@@ -159,7 +167,7 @@
     const seg = el("div", "av-conf"); seg.setAttribute("role", "tablist");
     const inHz = rows ? rows.filter(r => r.horizon === hz) : [];
     for (const x of CONF) {
-      const xs = inHz.filter(r => x.c === "all" || confOf(r) === x.c), g = xs.filter(r => r.outcome != null), k = g.filter(r => r.outcome === 1).length;
+      const xs = inHz.filter(r => x.c === "all" || confOf(r) === x.c), g = xs.filter(isG), k = g.filter(r => r.outcome === 1).length;
       const b = el("button", `${conf === x.c ? "on " : ""}c-${x.c}`); b.type = "button"; b.title = x.hint; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(conf === x.c));
       b.append(el("b", null, x.tab), el("small", null, g.length ? `${k}/${g.length} 맞음 · ${Math.round(k / g.length * 100)}%` : xs.length ? `${xs.length}개 채점 전` : "없음"));
       b.onclick = () => { conf = x.c; store.set("aiVdConf", conf); draw(); };
@@ -184,32 +192,32 @@
     }
     // 날짜 칩
     const days = [...new Set(mine.map(r => r.day))].sort().reverse();
-    const stat = d => { const xs = mine.filter(r => r.day === d), g = xs.filter(r => r.outcome != null); return { n: xs.length, g: g.length, k: g.filter(r => r.outcome === 1).length }; };
+    const stat = d => { const xs = mine.filter(r => r.day === d), g = xs.filter(isG); return { n: xs.length, g: g.length, k: g.filter(r => r.outcome === 1).length, done: xs.filter(isDone).length }; };
     let day = daySel[hz];
-    if (!days.includes(day)) day = days.find(d => { const x = stat(d); return x.g > 0 && x.g * 2 >= x.n; }) || days.find(d => stat(d).g > 0) || days[0];   // 처음엔 절반 넘게 채점된 가장 최근 날
+    if (!days.includes(day)) day = days.find(d => { const x = stat(d); return x.g > 0 && x.done * 2 >= x.n; }) || days.find(d => stat(d).g > 0) || days[0];   // 처음엔 절반 넘게 채점된 가장 최근 날
     const chips = el("div", "av-days");
     chips.append(el("small", "av-muted", "예측한 날"));
     for (const d of days.slice(0, 14)) {
       const s = stat(d), b = el("button", `${d === day ? "on " : ""}${s.g ? (s.k / s.g >= 0.5 ? "good" : "bad") : "wait"}`); b.type = "button";
-      b.append(el("b", null, mdw(d)), el("small", null, s.g ? `${s.k}/${s.g}${s.g < s.n ? ` +${s.n - s.g}⏳` : ""}` : "⏳ 채점 전"));
+      b.append(el("b", null, mdw(d)), el("small", null, s.g ? `${s.k}/${s.g}${s.done < s.n ? ` +${s.n - s.done}⏳` : ""}` : s.done ? "무승부뿐" : "⏳ 채점 전"));
       b.onclick = () => { daySel[hz] = d; draw(); };
       chips.append(b);
     }
     box.append(chips);
 
     // 고른 날 요약
-    const xs = mine.filter(r => r.day === day), g = xs.filter(r => r.outcome != null), k = g.filter(r => r.outcome === 1).length, w = xs.length - g.length;
+    const xs = mine.filter(r => r.day === day), g = xs.filter(isG), k = g.filter(r => r.outcome === 1).length, w = xs.filter(r => r.outcome == null).length, dr = xs.filter(r => r.outcome === 2).length;
     const sum = el("div", "av-sum");
     const big = el("div", "av-big");
     big.append(el("small", null, `${mdw(day)}에 한 '${X.what}' 예측${conf === "sure" ? " · 🎯 주목 예측만" : conf === "hold" ? " · 😐 판단 보류만" : ""}`),
-      el("b", null, g.length ? `${g.length}개 중 ${k}개 맞음` : `${xs.length}개 — 아직 채점 전`),
-      el("span", g.length ? (k / g.length > 0.5 ? "av-good" : k / g.length < 0.5 ? "av-bad" : "av-muted") : "av-muted", g.length ? `맞은 비율 ${Math.round(k / g.length * 100)}%${w ? ` · ${w}개는 채점 기다리는 중` : ""}` : `채점: ${dueTxt(xs[0])}`));
+      el("b", null, g.length ? `${g.length}개 중 ${k}개 맞음` : dr ? `무승부 ${dr}개` : `${xs.length}개 — 아직 채점 전`),
+      el("span", g.length ? (k / g.length > 0.5 ? "av-good" : k / g.length < 0.5 ? "av-bad" : "av-muted") : "av-muted", g.length ? `맞은 비율 ${Math.round(k / g.length * 100)}%${dr ? ` · 무승부 ${dr}개는 빼고 셈` : ""}${w ? ` · ${w}개는 채점 기다리는 중` : ""}` : w ? `채점: ${dueTxt(xs.find(r => r.outcome == null))}` : "움직임이 작아 모두 무승부"));
     sum.append(big);
     const bar = el("div", "av-bar");
-    for (const [n, c, t] of [[k, "hit", "맞음"], [g.length - k, "miss", "틀림"], [w, "wait", "채점 전"]]) if (n) { const s = el("span", c, `${t} ${n}`); s.style.flex = String(n); bar.append(s); }
+    for (const [n, c, t] of [[k, "hit", "맞음"], [g.length - k, "miss", "틀림"], [dr, "draw", "무승부"], [w, "wait", "채점 전"]]) if (n) { const s = el("span", c, `${t} ${n}`); s.style.flex = String(n); bar.append(s); }
     sum.append(bar);
-    const allG = mine.filter(r => r.outcome != null), allK = allG.filter(r => r.outcome === 1).length;
-    sum.append(el("small", "av-muted", `동전 던지기라면 50%예요. 이 기간${conf === "sure" ? " 주목 예측" : conf === "hold" ? " 판단 보류 예측" : " 예측"} 전체(최근 50일): ${allG.length ? `${allG.length}번 중 ${allK}번 맞음 (${Math.round(allK / allG.length * 100)}%)` : "아직 채점된 것 없음"}.`));
+    const allG = mine.filter(isG), allK = allG.filter(r => r.outcome === 1).length, allD = mine.filter(r => r.outcome === 2).length;
+    sum.append(el("small", "av-muted", `동전 던지기라면 50%예요. 이 기간${conf === "sure" ? " 주목 예측" : conf === "hold" ? " 판단 보류 예측" : " 예측"} 전체(최근 50일): ${allG.length ? `${allG.length}번 중 ${allK}번 맞음 (${Math.round(allK / allG.length * 100)}%)${allD ? `, 무승부 ${allD}번은 빼고` : ""}` : "아직 채점된 것 없음"}. 무승부 = 실제 변화가 그 기간 보통 움직임의 절반도 안 돼 방향이 거의 우연으로 갈린 것.`));
     // 이 기간(최근 50일) 틀린 이유 모아 보기
     const miss = allG.filter(r => r.outcome === 0);
     if (miss.length) {
@@ -229,44 +237,62 @@
     for (const [src, title] of groups) {
       const gx = xs.filter(r => r.src === src);
       if (!gx.length) continue;
-      const order = r => (r.outcome === 1 ? 0 : r.outcome === 0 ? 1 : 2);
+      const order = r => (r.outcome === 1 ? 0 : r.outcome === 0 ? 1 : r.outcome === 2 ? 2 : 3);
       gx.sort((a, b) => order(a) - order(b) || b.prob - a.prob);
       const sec = el("div", "av-sec");
-      const gg = gx.filter(r => r.outcome != null), gk = gg.filter(r => r.outcome === 1).length;
-      sec.append(el("div", "av-sech", `${title} · ${gg.length ? `${gg.length}개 중 ${gk}개 맞음` : `${gx.length}개 채점 전`}`));
+      const gg = gx.filter(isG), gk = gg.filter(r => r.outcome === 1).length, gd = gx.filter(r => r.outcome === 2).length;
+      sec.append(el("div", "av-sech", `${title} · ${gg.length ? `${gg.length}개 중 ${gk}개 맞음${drawTxt(gd)}` : gd ? `무승부 ${gd}개` : `${gx.length}개 채점 전`}`));
       for (const r of gx) sec.append(rowEl(r));
       box.append(sec);
     }
     box.append(el("small", "av-muted", "읽는 법: \"▲ 상승 58%\" = AI 가 100번이면 58번꼴로 오른다고 본 것. 채점은 공식 종가 기준(주식·지수는 다음 영업일 오후에 들어와서 하루 늦게 채점될 수 있어요). 같은 날 여러 상품이 함께 움직이므로 하루 성적만으로 실력을 판단하긴 어려워요 — 위 '전체' 숫자와 🎯 성적표를 함께 보세요. 투자 권유가 아니에요."));
   }
   function rowEl(r) {
-    const id = `${r.key}|${r.day}|${r.horizon}`, st = r.outcome === 1 ? "hit" : r.outcome === 0 ? "miss" : "wait";
+    const id = `${r.key}|${r.day}|${r.horizon}`, st = r.outcome === 1 ? "hit" : r.outcome === 0 ? "miss" : r.outcome === 2 ? "draw" : "wait";
+    const rv = r.outcome === 0 ? reviews.get(`${r.src}|${r.fid}`)?.review : null;
     const d = el("details", `av-row ${st}`); if (open.has(id)) d.open = true;
     d.ontoggle = () => { if (d.open) open.add(id); else open.delete(id); };
     const s = el("summary");
-    s.append(el("i", "av-ic", st === "hit" ? "✓" : st === "miss" ? "✗" : "⏳"),
+    s.append(el("i", "av-ic", st === "hit" ? "✓" : st === "miss" ? "✗" : st === "draw" ? "＝" : "⏳"),
       el("b", "av-nm", r.name || r.pid || r.code),
       el("span", `av-call ${r.call}`, `${r.call === "up" ? "▲ 상승" : "▼ 하락"} ${r.prob}%`));
     const v = el("span", "av-val");
-    if (r.outcome != null) v.append(el("small", null, `${fmtV(Number(r.base_value), r.unit)} → ${fmtV(Number(r.target_value), r.unit)} `), el("b", Number(r.move) > 0 ? "up" : Number(r.move) < 0 ? "down" : null, moveTxt(r.move, r.unit)));
+    if (isDone(r)) v.append(el("small", null, `${fmtV(Number(r.base_value), r.unit)} → ${fmtV(Number(r.target_value), r.unit)} `), el("b", Number(r.move) > 0 ? "up" : Number(r.move) < 0 ? "down" : null, moveTxt(r.move, r.unit)));
     else v.append(el("small", null, `기준 ${r.base_value == null ? "그날 종가" : fmtV(Number(r.base_value), r.unit)} · ${dueTxt(r)}`));
     s.append(v);
     if (guarded(r)) s.append(el("span", "av-tag t-guard", "⚖️ 규칙으로 바꿈"));
     const cz = causeOf(r);
     if (cz) s.append(el("span", `av-tag ${TAGC[cz.tag] || ""}`, `원인: ${cz.tag}`));
+    if (st === "draw") s.append(el("span", "av-tag t-small", "무승부 · 작은 움직임"));
+    if (rv?.actual) s.append(el("div", "av-rvline", `📰 ${rv.actual}`));
     d.append(s);
     const body = el("div", "av-why");
     body.append(el("small", "av-muted", `예측: ${mdw(r.day)} · 기준 ${String(r.base_date || "").slice(0, 10) ? md(String(r.base_date).slice(0, 10)) : "–"} 값${r.target_date ? ` → 결과 ${md(String(r.target_date).slice(0, 10))} 값` : ""}${r.src === "cart" ? " · 🛒 상품담기" : ""}`));
     if (r.reason) body.append(el("div", null, `💬 ${r.reason}`));
     if (r.flip && r.outcome !== 0) body.append(el("div", "av-muted", `↩ 틀리게 되는 경우: ${r.flip}`));
+    if (rv) {
+      const c = el("div", "av-review");
+      c.append(el("b", null, "🧠 AI 돌아보기"), el("span", `av-cert c-${rv.certainty === "높음" ? "hi" : rv.certainty === "보통" ? "mid" : "lo"}`, `원인 추정 확신: ${rv.certainty}`));
+      if (rv.ai_saw) c.append(el("div", null, `🤖 AI 가 본 것: ${rv.ai_saw}`));
+      c.append(el("div", "av-rv-act", `📰 실제로는: ${rv.actual}`));
+      if (rv.lesson) c.append(el("div", null, `📌 다음엔: ${rv.lesson}`));
+      if (rv.evidence?.length) {
+        c.append(el("small", "av-muted", "근거로 본 소식"));
+        for (const e of rv.evidence) { const li = el("div", "av-news"), a = el("a", null, e.title); a.href = e.url; a.target = "_blank"; a.rel = "noopener noreferrer"; li.append(a, el("small", "av-muted", ` ${e.source || ""} · ${e.at ? md(kstDay(Date.parse(e.at))) : ""}`)); c.append(li); }
+      }
+      c.append(el("small", "av-muted", "같은 기간 소식과 값 움직임이 겹친다는 뜻이지, 원인이 증명된 건 아니에요. Claude 가 그 기간 뉴스 제목만 보고 썼어요."));
+      body.append(c);
+    } else if (r.outcome === 0 && Date.now() - Date.parse(`${String(r.target_date || r.day).slice(0, 10)}T00:00:00Z`) < 15 * DAY)
+      body.append(el("small", "av-muted", "🧠 AI 돌아보기(그 기간 뉴스로 본 실제 이유)는 매일 밤 10시쯤 만들어져요."));
     if (cz) {
       const c = el("div", "av-cause");
-      c.append(el("b", null, `🔍 왜 틀렸을까 — ${cz.tag}`));
+      c.append(el("b", null, `🔍 ${rv ? "숫자로 본 원인" : "왜 틀렸을까"} — ${cz.tag}`));
       for (const t of cz.lines) c.append(el("div", null, `• ${t}`));
       if (cz.news.length) { c.append(el("small", "av-muted", "그 기간 관련 소식")); for (const n of cz.news) { const a = el("a", null, n.tr || n.title); a.href = "#"; a.onclick = e => { e.preventDefault(); if (typeof openItem === "function") { showTab("news"); openItem(n); } }; const li = el("div", "av-news"); li.append(a, el("small", "av-muted", ` ${n.source_name}`)); c.append(li); } }
       body.append(c);
     }
-    if (r.outcome != null) body.append(el("div", st === "hit" ? "av-good" : "av-bad", st === "hit" ? `✅ ${r.call === "up" ? "올랐어요" : "내렸어요"} — 예측이 맞았어요.` : `❌ ${Number(r.move) > 0 ? "올랐어요" : Number(r.move) < 0 ? "내렸어요" : "그대로였어요"} — 예측과 반대였어요.`));
+    if (st === "draw") body.append(el("div", "av-muted", `🤝 무승부 — 실제 변화 ${moveTxt(r.move, r.unit)}가 이 기간 보통 움직임(±${(Number(r.band) * 2).toFixed(r.unit === "%p" ? 2 : 1)}${r.unit === "%p" ? "%p" : "%"})의 절반도 안 돼서 맞음·틀림에서 뺐어요. (방향만 보면 ${r.was === 1 ? "맞았어요" : "틀렸어요"})`));
+    else if (isG(r)) body.append(el("div", st === "hit" ? "av-good" : "av-bad", st === "hit" ? `✅ ${r.call === "up" ? "올랐어요" : "내렸어요"} — 예측이 맞았어요.` : `❌ ${Number(r.move) > 0 ? "올랐어요" : Number(r.move) < 0 ? "내렸어요" : "그대로였어요"} — 예측과 반대였어요.`));
     d.append(body);
     return d;
   }
@@ -334,11 +360,19 @@
 .av-link { border: 0; background: none; color: #8b5cf6; font-weight: 700; cursor: pointer; padding: 0; text-decoration: underline; }
 .t-guard { --tc: #a78bfa; }
 .av-whysum { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding-top: 6px; border-top: 1px dashed var(--line, #2a3340); } .av-wide { width: 100%; }
+.av-bar .draw { background: rgba(148, 163, 184, .7); }
+.av-row.draw { border-left-color: #94a3b8; } .av-row.draw .av-ic { background: #94a3b8; }
+.av-rvline { width: 100%; padding-left: 30px; font-size: 12.5px; line-height: 1.5; color: var(--text); opacity: .9; }
+.av-review { display: grid; gap: 4px; padding: 9px 11px; border-radius: 10px; background: rgba(99, 102, 241, .08); border: 1px solid rgba(139, 92, 246, .35); }
+.av-review > b { font-size: 13.5px; } .av-rv-act { font-weight: 700; }
+.av-cert { justify-self: start; font-size: 11px; font-weight: 700; padding: 0 7px; border-radius: 999px; border: 1px solid currentColor; }
+.av-cert.c-hi { color: #22c55e; } .av-cert.c-mid { color: #f59e0b; } .av-cert.c-lo { color: #94a3b8; }
+html[data-theme="light"] .av-cert.c-hi { color: #15803d; } html[data-theme="light"] .av-cert.c-mid { color: #b45309; }
 .av-cause { display: grid; gap: 3px; padding: 8px 10px; border-radius: 9px; background: rgba(239, 68, 68, .07); border: 1px solid rgba(239, 68, 68, .25); }
 .av-cause b { font-size: 13px; } .av-news { font-size: 12.5px; } .av-news a { color: var(--text); }
 html[data-theme="light"] .t-mkt { --tc: #0369a1; } html[data-theme="light"] .t-big { --tc: #b45309; } html[data-theme="light"] .t-dir { --tc: #be185d; } html[data-theme="light"] .t-small { --tc: #64748b; } html[data-theme="light"] .t-guard { --tc: #6d28d9; }
 html[data-theme="light"] #aiVerdict { --av-hit: #16a34a; --av-miss: #dc2626; }
-@media (max-width: 600px) { .av-tabs button { padding: 7px 3px; } .av-tabs button b { font-size: 13px; } .av-conf button b { font-size: 12px; } .av-val { margin-left: 30px; width: 100%; text-align: left; } .av-why { padding-left: 12px; } .av-big b { font-size: 19px; } }
+@media (max-width: 600px) { .av-rvline { padding-left: 0; } .av-tabs button { padding: 7px 3px; } .av-tabs button b { font-size: 13px; } .av-conf button b { font-size: 12px; } .av-val { margin-left: 30px; width: 100%; text-align: left; } .av-why { padding-left: 12px; } .av-big b { font-size: 19px; } }
 `;
   document.head.append(css);
 })();

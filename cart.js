@@ -215,10 +215,12 @@
         S.names.size ? null : db.from("latest_prices").select("symbol,name_ko,unit"),
         S.regions.size ? null : db.from("re_regions").select("sgg_cd,sido,name"),
         db.from("cart_runs").select("id,at,day,items,note,dropped,cost_usd,model").order("at", { ascending: false }).limit(15),
-        pages(() => db.from("cart_forecasts").select("id,run_id,day,made_at,kind,code,name,horizon,call,prob,exp_move,reason,flip,anchor,basis,unit,base_date,base_value,steps,target_date,target_value,move,outcome").order("made_at", { ascending: false }), 5)]);
+        pages(() => db.from("cart_forecasts").select("id,run_id,day,made_at,kind,code,name,horizon,call,prob,exp_move,reason,flip,anchor,basis,unit,base_date,base_value,steps,target_date,target_value,move,band,outcome").order("made_at", { ascending: false }), 5)]);
       for (const x of lp?.data || []) S.names.set(x.symbol, x.name_ko);
       for (const x of rg?.data || []) S.regions.set(x.sgg_cd, `${x.sido.replace(/특별시|광역시|도$/, "")} ${x.name}`);
       S.runs = runs.data || []; S.fcs = fcs || [];
+      // E 무승부(2026-12-05): 실제 변화가 그 기간 보통 움직임의 절반(band) 안이면 맞음·틀림에서 빼고 따로 셈(화면에서만 outcome 2)
+      for (const f of S.fcs) if (f.outcome != null && f.band != null && Number(f.band) > 0 && Math.abs(Number(f.move)) < Number(f.band)) { f.was = f.outcome; f.outcome = 2; }
       if (globalThis.LIVEQ?.load) await LIVEQ.load().catch(() => {});
       const got = await Promise.all(S.items.map(it => seriesOf(it).catch(e => ({ error: e.message }))));
       S.items.forEach((it, i) => S.data.set(it.id, got[i]));
@@ -282,7 +284,7 @@
     hero.append(el("div", "ct-h", "🛒 상품담기 및 비교"),
       el("p", null, "주식·ETF·시세·부동산을 담아 두고 나란히 비교해요. 신호를 모아 보고, AI 에게 앞으로(내일~1달, 부동산 3개월)를 물어봐요."));
     if (S.items) {
-      const g = S.fcs.filter(f => f.outcome != null), h = g.filter(f => f.outcome === 1).length;
+      const g = S.fcs.filter(f => f.outcome === 0 || f.outcome === 1), h = g.filter(f => f.outcome === 1).length;
       const st = el("div", "ct-stats");
       for (const [n, t] of [[S.items.length, "담은 상품"], [`${sel.length}/${MAX_PICK}`, "체크"], [S.runs.length, "AI 분석"], [g.length ? `${Math.round(h / g.length * 100)}%` : "–", g.length ? `채점 ${g.length}번 적중률` : "채점 전"]]) { const b = el("div", "ct-stat"); b.append(el("b", null, String(n)), el("small", null, t)); st.append(b); }
       hero.append(st);
@@ -490,7 +492,8 @@
     const c = el("div", `ct-fc ${f.call}`);
     c.append(el("small", "ct-muted", HZ_KO[f.horizon] || f.horizon), el("b", null, `${f.call === "up" ? "▲ 상승" : "▼ 하락"} ${f.prob}%`));
     if (f.exp_move != null) c.append(el("small", null, `예상 ${f.unit === "%p" ? `${sgn(Number(f.exp_move), 2)}%p` : `${sgn(Number(f.exp_move))}%`}`));
-    if (f.outcome != null) c.append(el("small", f.outcome ? "ct-hit" : "ct-miss", `${f.outcome ? "✅ 맞음" : "❌ 틀림"} (${f.unit === "%p" ? `${sgn(Number(f.move), 2)}%p` : `${sgn(Number(f.move))}%`})`));
+    if (f.outcome === 2) c.append(el("small", "ct-muted", `🤝 무승부 — 작은 움직임 (${f.unit === "%p" ? `${sgn(Number(f.move), 2)}%p` : `${sgn(Number(f.move))}%`})`));
+    else if (f.outcome != null) c.append(el("small", f.outcome ? "ct-hit" : "ct-miss", `${f.outcome ? "✅ 맞음" : "❌ 틀림"} (${f.unit === "%p" ? `${sgn(Number(f.move), 2)}%p` : `${sgn(Number(f.move))}%`})`));
     else c.append(el("small", "ct-muted", "채점 전"));
     return c;
   }
@@ -652,24 +655,24 @@
   // 🎯 성적표
   function scoreBox() {
     const box = el("details", "ct-box"); box.dataset.k = "score";
-    const g = S.fcs.filter(f => f.outcome != null), wait = S.fcs.filter(f => f.outcome == null);
+    const g = S.fcs.filter(f => f.outcome === 0 || f.outcome === 1), wait = S.fcs.filter(f => f.outcome == null), draws = S.fcs.filter(f => f.outcome === 2);
     const hits = g.filter(f => f.outcome === 1).length;
     { const sm = el("summary"); sm.append(el("span", "ct-sec", "🎯 AI 예측 성적표"), el("small", "ct-muted", ` ${g.length ? `${g.length}번 중 ${hits}번 맞음 (${Math.round(hits / g.length * 100)}%)` : "아직 채점된 예측 없음"}`)); box.append(sm); }
     if (!S.fcs.length) { box.append(el("p", "ct-muted", "예측이 쌓이면 기간마다 얼마나 맞았는지 보여 줘요(동전 던지기 50%와 비교).")); return box; }
     const t = el("table", "ct-table"), hr = t.createTHead().insertRow();
-    for (const h of ["기간", "채점", "맞음", "맞은 비율", "채점 기다림"]) hr.append(el("th", null, h));
+    for (const h of ["기간", "채점", "맞음", "맞은 비율", "무승부", "채점 기다림"]) hr.append(el("th", null, h));
     const tb = t.createTBody();
     for (const [h, ko] of HZ) {
-      const gg = g.filter(f => f.horizon === h), ww = wait.filter(f => f.horizon === h);
-      if (!gg.length && !ww.length) continue;
+      const gg = g.filter(f => f.horizon === h), ww = wait.filter(f => f.horizon === h), dd = draws.filter(f => f.horizon === h);
+      if (!gg.length && !ww.length && !dd.length) continue;
       const hh = gg.filter(f => f.outcome === 1).length, r = tb.insertRow();
-      r.append(el("th", null, ko), el("td", null, `${gg.length}번`), el("td", null, `${hh}번`), el("td", gg.length >= 10 ? (hh / gg.length > 0.5 ? "up" : "down") : "ct-muted", gg.length ? `${Math.round(hh / gg.length * 100)}%` : "–"), el("td", null, `${ww.length}개`));
+      r.append(el("th", null, ko), el("td", null, `${gg.length}번`), el("td", null, `${hh}번`), el("td", gg.length >= 10 ? (hh / gg.length > 0.5 ? "up" : "down") : "ct-muted", gg.length ? `${Math.round(hh / gg.length * 100)}%` : "–"), el("td", "ct-muted", `${dd.length}번`), el("td", null, `${ww.length}개`));
     }
     box.append(t);
     // 확률별
     const bands = [[50, 55], [55, 60], [60, 101]].map(([a, b]) => { const xs = g.filter(f => f.prob >= a && f.prob < b); return { a, b, n: xs.length, h: xs.filter(f => f.outcome === 1).length }; }).filter(x => x.n);
     if (bands.length) box.append(el("p", null, `말한 확률별: ${bands.map(x => `${x.a}${x.b > 100 ? "% 이상" : `~${x.b - 1}%`} → ${x.n}번 중 ${x.h}번(${Math.round(x.h / x.n * 100)}%)`).join(" · ")}`));
-    box.append(el("small", "ct-muted", `30번 넘게 쌓여야 우연과 구별돼요. 같은 날 여러 상품이 함께 움직여서 실제로 따로 센 기회는 이보다 적어요. 채점은 매일 밤 9시 50분(공식 종가 기준, 부동산은 신고가 다 모인 달).`));
+    box.append(el("small", "ct-muted", `무승부 = 실제 변화가 그 기간 보통 움직임의 절반도 안 돼 방향이 거의 우연으로 갈린 것 — 맞음·틀림에서 빼요. 30번 넘게 쌓여야 우연과 구별돼요. 같은 날 여러 상품이 함께 움직여서 실제로 따로 센 기회는 이보다 적어요. 채점은 매일 밤 9시 50분(공식 종가 기준, 부동산은 신고가 다 모인 달).`));
     return box;
   }
 
