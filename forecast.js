@@ -10,7 +10,7 @@
   const H = 3600e3;
   const TX = {
     ko: { btn: "🔮 예측", head: "AI 예측 (참고용)", none: "아직 AI 예측이 없어요. 매일 아침 7시 반쯤 만들어져요.", loading: "불러오는 중…", close: "닫기",
-      hz: { "1d": "내일(다음 거래일)", "1w": "1주 뒤", "1m": "1달 뒤" }, g: { price: "시세", etf: "뉴스 주제 ETF", re: "부동산 (3개월 뒤 달)" },
+      hz: { "1d": "내일(다음 거래일)", "3d": "3일 뒤", "1w": "1주 뒤", "1m": "1달 뒤" }, g: { price: "시세", etf: "뉴스 주제 ETF", re: "부동산 (3개월 뒤 달)" },
       pend: d => `기준: ${d} 종가(공식 값이 들어오면 채점)`, typ: (h, v) => `(${h} 보통 움직임 ${v})`,
       focus: "🎯 주목할 예측", focusHow: "확률 58% 이상이고 과거 비슷한 상황이 10번 이상 있었던 것만 — 근거가 또렷한 것.",
       noFocus: "🎯 오늘은 근거가 또렷한 예측이 없어요(모두 반반에 가까움). 이런 날은 방향을 단정하지 않는 게 맞아요.",
@@ -22,7 +22,7 @@
       note: "AI(Claude)가 이 사이트의 기록 숫자만으로 낸 예측이에요. 확률은 AI 스스로 매긴 것이고, 채점 기록이 쌓이기 전엔 믿을 만한지 몰라요. 상승·하락 = 기간 뒤 값이 예측할 때 값보다 높을지·낮을지, 확률이 50%에 가까울수록 AI도 잘 모른다는 뜻. 사라·팔라는 뜻이 아니에요.",
       old: d => `${d}일 전 예측` },
     en: { btn: "🔮 Forecast", head: "AI forecast (for reference)", none: "No AI forecast yet. It is made every morning around 7:25 KST.", loading: "Loading…", close: "Close",
-      hz: { "1d": "Next day", "1w": "1 week", "1m": "1 month" }, g: { price: "Prices", etf: "News-theme ETFs", re: "Real estate (month 3 months later)" },
+      hz: { "1d": "Next day", "3d": "3 days", "1w": "1 week", "1m": "1 month" }, g: { price: "Prices", etf: "News-theme ETFs", re: "Real estate (month 3 months later)" },
       pend: d => `baseline: ${d} close (graded once the official value arrives)`, typ: (h, v) => `(usual ${h} move ${v})`,
       focus: "🎯 Forecasts worth noting", focusHow: "Only those at 58%+ with at least 10 similar past situations.",
       noFocus: "🎯 No forecast with clear evidence today (all near 50/50).",
@@ -34,7 +34,7 @@
       note: "Forecast by AI (Claude) using only this site's recorded numbers (text in Korean). Probabilities are the AI's own; until graded records pile up, reliability is unknown. Up/down = whether the value will be higher/lower than at forecast time; near 50% means the AI is unsure. Not a recommendation.",
       old: d => `${d} day(s) old` },
     ja: { btn: "🔮 予測", head: "AI予測（参考）", none: "AI予測はまだありません。毎朝7時半ごろ作られます。", loading: "読み込み中…", close: "閉じる",
-      hz: { "1d": "翌営業日", "1w": "1週後", "1m": "1か月後" }, g: { price: "相場", etf: "ニューステーマETF", re: "不動産（3か月後の月）" },
+      hz: { "1d": "翌営業日", "3d": "3営業日後", "1w": "1週後", "1m": "1か月後" }, g: { price: "相場", etf: "ニューステーマETF", re: "不動産（3か月後の月）" },
       pend: d => `基準：${d}の終値（公式値が入ったら採点）`, typ: (h, v) => `（${h}の普段の動き ${v}）`,
       focus: "🎯 注目の予測", focusHow: "確率58%以上かつ過去の似た状況が10回以上あるものだけ。",
       noFocus: "🎯 今日は根拠のはっきりした予測がありません（すべて五分五分に近い）。",
@@ -74,7 +74,7 @@
 
   // 기간 탭 [내일 | 1주 | 1달] — 내일(1d, 다음 거래일)은 2026-12-03 사용자 "1주 단위라 가까운 미래를 알 수 없음"으로 추가, 처음엔 내일
   let hz = local.get("aiFcHz2", "1d");
-  if (!["1d", "1w", "1m"].includes(hz)) hz = "1d";
+  if (!["1d", "3d", "1w", "1m"].includes(hz)) hz = "1d";   // 3d 2026-12-05 추가
   const fmt = v => Number(v).toLocaleString(undefined, { maximumFractionDigits: Math.abs(Number(v)) < 100 ? 2 : 0 });
   function kindOf(pid) { return pid.startsWith("etf:") ? "etf" : pid.startsWith("re:") ? "re" : "price"; }
 
@@ -138,11 +138,14 @@
     // [1주 | 1달]
     const seg = el("div", "fc-seg");
     const has1d = (N.forecasts || []).some(f => f.horizon === "1d");   // 옛 예측(내일 칸 없음)이면 [내일] 단추는 흐리게
+    const has3d = (N.forecasts || []).some(f => f.horizon === "3d");   // 3일 뒤는 2026-12-06 아침 예측부터
     if (hz === "1d" && !has1d) hz = "1w";
-    for (const h of ["1d", "1w", "1m"]) {
+    if (hz === "3d" && !has3d) hz = has1d ? "1d" : "1w";
+    for (const h of ["1d", "3d", "1w", "1m"]) {
       const b = seg.appendChild(el("button", h === hz ? "on" : null, tx("hz")[h]));
       b.type = "button"; b.setAttribute("aria-pressed", String(h === hz));
       if (h === "1d" && !has1d) { b.disabled = true; b.title = "내일 예측은 다음 아침 예측부터 나와요"; }
+      if (h === "3d" && !has3d) { b.disabled = true; b.title = "3일 뒤 예측은 다음 아침 예측부터 나와요"; }
       b.addEventListener("click", () => { hz = h; local.set("aiFcHz2", h); draw(); });
     }
     parts.push(seg);

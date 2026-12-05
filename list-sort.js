@@ -312,4 +312,8 @@
   const my = document.createElement("script");
   my.src = "cart.js";
   document.head.append(my);
+  // AI 판단 결과 탭 맨 위 "AI 예측, 맞았을까?"(ai-verdict.js, 2026-12-05) — 1일·3일·1주·1달 전에 한 AI 예측이 맞았는지
+  const av = document.createElement("script");
+  av.src = "ai-verdict.js";
+  document.head.append(av);
 })(typeof globalThis !== "undefined" ? globalThis : this);
