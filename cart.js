@@ -582,7 +582,7 @@
     const b = el("button", "ct-go", running ? "🤖 분석 중… (1~2분 걸려요)" : `🤖 체크한 ${n}개 AI 분석·예측`); b.type = "button";
     b.disabled = running || !n;
     b.onclick = runAi;
-    box.append(b, el("small", "ct-muted", "상품마다 지금 상태 + 내일·3일·1주·1달 뒤(부동산 3개월) 오를지 내릴지 확률. 한 번에 약 100~300원(API 비용), 다른 AI 기능과 합쳐 하루 20번. 결과는 저장돼 기한이 지나면 자동 채점돼요."));
+    box.append(b, el("small", "ct-muted", "상품마다 지금 상태 + 내일·3일·1주·1달 뒤(부동산 3개월) 오를지 내릴지 확률. 한 번에 약 100~300원(API 비용), 다른 AI 기능과 합쳐 하루 횟수 제한(회원은 하루 5번). 결과는 저장돼 기한이 지나면 자동 채점돼요."));
     if (runErr) box.append(el("small", "ct-err", runErr));
     return box;
   }

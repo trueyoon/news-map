@@ -565,7 +565,7 @@
     const head = el("div", "rf-ai-head");
     const f1 = (j.facts || []).find(f => f.id === "F1") || {};
     head.append(el("div", "rf-h", `🤖 ${p.name || p.place_key} · 전용 ${f1.area_m2 || areaOf(p)}㎡`), el("small", "rf-note", `${j.cached ? "저장된 분석" : "새 분석"} · ${String(j.day || "").slice(5).replace("-", "/")} · 확신 ${n.confidence || "–"}${j.cost_usd ? ` · $${j.cost_usd}` : ""}${j.used ? ` · 오늘 ${j.used}/${j.limit}번` : ""}`));
-    const again = el("button", "rf-x", "다시 분석(비용 듦)"); again.type = "button"; again.addEventListener("click", () => { if (confirm("새로 분석하면 AI 비용이 들고 하루 20번 중 1번을 써요. 할까요?")) analyze(p, true, outId); });
+    const again = el("button", "rf-x", "다시 분석(비용 듦)"); again.type = "button"; again.addEventListener("click", () => { if (confirm("새로 분석하면 AI 비용이 들고 하루 사용 횟수 중 1번을 써요(회원은 하루 5번). 할까요?")) analyze(p, true, outId); });
     head.append(again);
     // 현재 조건 대비(브라우저에서만 계산)
     const f2 = F("F2"), f3 = F("F3"), price = f2.recent_6m?.median_manwon || f2.prev_6m?.median_manwon || null;
@@ -621,7 +621,7 @@
     if (cmpBusy) return;
     const out = document.getElementById("rfCmp"), show = (...x) => { const o = document.getElementById("rfCmp"); if (o) o.replaceChildren(...x); };
     if (!num(profile.cash)) { show(el("div", "rf-warn", "비교하려면 '현재 조건'에 보유 현금을 먼저 넣어 주세요(이 브라우저에만 저장돼요).")); return; }
-    if (!force && !confirm(`담은 집 ${basket.length}개를 AI 로 비교할까요? 약 $0.15, 하루 20번 중 1번을 써요.`)) return;
+    if (!force && !confirm(`담은 집 ${basket.length}개를 AI 로 비교할까요? 약 $0.15, 하루 사용 횟수 중 1번을 써요(회원은 하루 5번).`)) return;
     cmpBusy = true;
     if (out) out.scrollIntoView({ behavior: "smooth", block: "start" });
     show(el("div", "rf-h", `⚖️ ${basket.length}개 비교 중… ① 집마다 자료 받는 중`));

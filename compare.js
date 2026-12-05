@@ -414,7 +414,7 @@
     else {
       out.append(el("p", "cmp-ai-intro", "고른 상품들의 숫자·같이 움직인 정도·최근 뉴스 제목·이 사이트 AI 예측을 AI 가 쉬운 말로 풀어 드려요."));
       const b = el("button", "cmp-ai-btn", "🤖 AI 해석 받기"); b.type = "button"; b.addEventListener("click", () => ask(false));
-      out.append(b, el("small", "cmp-ai-cost", "누를 때만 AI 를 불러요 · 약 20~30초 · 한 번 약 $0.07(Max 플랜 API 크레딧) · 부동산 AI 와 합쳐 하루 20번 · 같은 날 같은 고르기는 다시 안 불러요"));
+      out.append(b, el("small", "cmp-ai-cost", "누를 때만 AI 를 불러요 · 약 20~30초 · 한 번 약 $0.07(Max 플랜 API 크레딧) · 다른 AI 와 합쳐 하루 횟수 제한(회원 5번) · 같은 날 같은 고르기는 다시 안 불러요"));
     }
     return box;
   }

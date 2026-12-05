@@ -357,7 +357,7 @@
       const th = el("th"), nm = el("button", "rf-link", placeName(p)); nm.type = "button"; nm.title = "상세 화면 열기"; nm.addEventListener("click", () => openPlace(p));
       const tag = el("span", "rf-letter", LETTERS[i]); tag.style.background = COLORS[i];
       const acts = el("div", "rf-acts");
-      if (F()?.analyze) { const ai = el("button", "rf-x", "🤖 AI 분석"); ai.type = "button"; ai.title = "이 집 하나를 AI 가 자세히 분석(하루 20번, 같은 집 7일 안은 저장본)"; ai.addEventListener("click", () => { F().analyze({ ...p, area: ms[i].A, areaFromCard: true }, false, "hcAi"); aiBox.scrollIntoView({ behavior: "smooth", block: "start" }); }); acts.append(ai); }
+      if (F()?.analyze) { const ai = el("button", "rf-x", "🤖 AI 분석"); ai.type = "button"; ai.title = "이 집 하나를 AI 가 자세히 분석(하루 횟수 제한 — 회원 5번, 같은 집 7일 안은 저장본은 무료)"; ai.addEventListener("click", () => { F().analyze({ ...p, area: ms[i].A, areaFromCard: true }, false, "hcAi"); aiBox.scrollIntoView({ behavior: "smooth", block: "start" }); }); acts.append(ai); }
       if (i) { const up = el("button", "rf-x", "◀"); up.type = "button"; up.title = "앞으로"; up.addEventListener("click", () => { list.splice(i - 1, 0, list.splice(i, 1)[0]); store.set("reHomeCmp", list); render(); }); acts.append(up); }
       const rm = el("button", "rf-x rf-rm", "✕ 빼기"); rm.type = "button"; rm.addEventListener("click", () => toggle(p));
       acts.append(rm);
