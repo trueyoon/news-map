@@ -2,7 +2,7 @@
 // - list-sort.js 가 불러옴(index.html 수정 없음). reflect.js 의 탭(#reflect) 맨 위에 붙임 — 그 탭이 다시 그려져도(5분마다) MutationObserver 로 다시 붙임
 // - 자료: ai_forecasts(사이트 AI — 매일 07:25 예측, 21:30 채점) · cart_forecasts(🛒 상품담기 — 누를 때 예측, 21:50 채점). 새 표·SQL 없음, Claude 안 부름(비용 0)
 // - 기간 탭 [1일 전 | 3일 전 | 1주 전 | 1달 전] = 그 기간 예측(1d·3d·1w·1m). 날짜 칩으로 "언제 한 예측"을 고름(처음엔 채점이 끝난 가장 최근 날)
-//   → 맞음/틀림/채점 전 수 + 상품마다 예측(▲▼ 확률) · 기준값 → 결과값 · 실제 변화 · ✅❌⏳ · 왜 그렇게 봤나(펼치기)
+//   → 맞음/틀림/채점 전 수 + 틀린 이유 모아 보기 + 상품마다 예측(▲▼ 확률) · 기준값 → 결과값 · 실제 변화 · ✅❌⏳ · 왜 그렇게 봤나(펼치기)
 // - 사이트 AI 의 3일 뒤(3d) 예측은 2026-12-06 아침부터(ai-brief 판 7). 그 전 날은 상품담기 예측만.
 (() => {
   if (typeof db === "undefined" || typeof el !== "function" || typeof $ !== "function") return;
@@ -40,6 +40,63 @@
     return `${md(d)} 값으로 채점`;
   }
 
+  // ── 틀린 원인(규칙, 비용 0) ── 2026-12-05 사용자 "틀렸다면 틀린 원인이 함께 표기되면 좋겠어"
+  // 첫 원인(태그) 순서: ① 작은 움직임(band = 보통 움직임의 절반 안 — 방향이 거의 우연) ② 시장 전체 흐름(같은 기간 코스피가 크게 같은 쪽, 또는 같은 날 예측한 상품 대부분이 같은 쪽)
+  //   ③ 예상 밖 큰 움직임(보통 움직임의 2배 넘게) ④ 방향 판단 빗나감. 덧붙임: AI 확신이 낮았음(53% 이하) · 하락 예측의 지금까지 성적 · AI 가 미리 적은 '틀리는 경우' · 그 기간 관련 소식(화면에 받아 둔 기사만)
+  const EQ = r => (r.src === "ai" ? r.pid === "KOSPI" || String(r.pid).startsWith("etf:") : r.kind === "stock" || r.kind === "etf" || ["KOSPI", "KOSDAQ", "KOSPI200"].includes(r.code));
+  const NEWS = {
+    KOSPI: /코스피|KOSPI/i, KOSDAQ: /코스닥|KOSDAQ/i, KOSPI200: /코스피\s?200/i, USDKRW: /환율|원\/달러|원·달러|원화/, JPYKRW: /엔화|yen/i, CNYKRW: /위안/, EURKRW: /유로화/,
+    UST3M: /미\s?국채|Treasury/i, UST2Y: /미\s?국채|Treasury/i, UST10Y: /미\s?국채|미국 국채|Treasury|10-year yield/i, TIPS10Y: /실질금리|TIPS/, JGB10Y: /일본 국채|JGB/, KTB3Y: /국고채/, KTB10Y: /국고채/,
+    WTI: /유가|원유|WTI|crude|oil price/i, BRENT: /유가|브렌트|Brent|crude/i, HENRYHUB: /천연가스|LNG|natural gas/i, KRXGOLD: /금값|금 가격|국제 금|gold price/i, XAUTKRW: /금값|gold price/i,
+    BTCKRW: /비트코인|bitcoin|BTC/i, ETHKRW: /이더리움|ethereum/i };
+  const symOf = r => (r.src === "ai" ? (String(r.pid).startsWith("etf:") ? null : r.pid) : r.kind === "px" ? r.code : null);
+  function newsIn(r) {
+    const list = typeof items !== "undefined" && Array.isArray(items) ? items : [];
+    if (!list.length) return [];
+    const from = Date.parse(`${String(r.base_date || r.day).slice(0, 10)}T06:30:00Z`), to = Date.parse(`${String(r.target_date || dueOf(r)).slice(0, 10)}T09:00:00Z`);
+    const sym = symOf(r), nm = String(r.name || "").replace(/\s/g, "");
+    let test;
+    if (sym && NEWS[sym]) test = n => NEWS[sym].test(`${n.title} ${n.tr || ""}`);
+    else if ((r.src === "cart" && r.kind === "stock") && nm.length >= 2) test = n => String(n.title).replace(/\s/g, "").includes(nm);
+    else if (globalThis.ETFX?.THEMES && globalThis.ETFX?.themesOf) {
+      const th = ETFX.THEMES.filter(t => t.etf?.test(r.name || "") && !(t.excl && t.excl.test(r.name || ""))).map(t => t.id);
+      if (!th.length) return [];
+      test = n => (ETFX.themesOf(n) || []).some(x => th.includes(x.id || x));
+    } else return [];
+    const rank = n => (/^(연합뉴스|뉴시스)$/.test(n.source_name || "") ? 0 : /[가-힣]/.test(n.title) ? 1 : 2);
+    return list.filter(n => { const t = Date.parse(n.published_at); return t >= from && t <= to && test(n); }).sort((a, b) => rank(a) - rank(b) || Date.parse(b.published_at) - Date.parse(a.published_at)).slice(0, 2);
+  }
+  let callStat = null;                                  // 상승·하락 예측별 지금까지 성적(불러온 50일, 모든 기간)
+  function causeOf(r) {
+    if (r.outcome !== 0) return null;
+    const mv = Number(r.move), band = Number(r.band), u = r.unit === "%p" ? "%p" : "%", lines = [];
+    const batch = rows.filter(x => x.src === "ai" && x.day === r.day && x.horizon === r.horizon && x.outcome != null && x !== r);
+    const kospi = batch.find(x => x.pid === "KOSPI");
+    const same = batch.filter(x => Math.sign(Number(x.move)) === Math.sign(mv) && Number(x.move) !== 0).length;
+    let tag;
+    if (Number.isFinite(band) && band > 0 && Math.abs(mv) < band) {
+      tag = "작은 움직임";
+      lines.push(`실제 변화 ${moveTxt(mv, r.unit)}는 이 기간 보통 움직임(±${(band * 2).toFixed(u === "%p" ? 2 : 1)}${u})의 절반도 안 돼요 — 방향이 거의 우연으로 갈린 경우예요.`);
+    } else if (EQ(r) && kospi && !(r.src === "ai" && r.pid === "KOSPI") && Math.sign(Number(kospi.move)) === Math.sign(mv) && Math.abs(Number(kospi.move)) > Number(kospi.band || 1)) {
+      tag = "시장 전체 흐름";
+      lines.push(`그 기간 코스피가 ${moveTxt(kospi.move, "%")} 크게 ${Number(kospi.move) > 0 ? "올라" : "내려"} 이 상품도 함께 움직였어요 — 개별 판단보다 시장 전체 흐름이 컸어요.`);
+    } else if (batch.length >= 6 && same / batch.length >= 0.75) {
+      tag = "시장 전체 흐름";
+      lines.push(`같은 날 예측한 다른 ${batch.length}개 중 ${same}개도 함께 ${mv > 0 ? "올랐어요" : "내렸어요"} — 시장 전체가 한쪽으로 움직인 기간이었어요.`);
+    } else if (Number.isFinite(band) && band > 0 && Math.abs(mv) > band * 4) {
+      tag = "예상 밖 큰 움직임";
+      lines.push(`이 기간 보통 움직임(±${(band * 2).toFixed(u === "%p" ? 2 : 1)}${u})의 약 ${Math.round(Math.abs(mv) / band / 2)}배나 되는 큰 움직임(${moveTxt(mv, r.unit)})이었어요 — 예측할 때 없던 큰 소식이 있었을 수 있어요.`);
+    } else {
+      tag = "방향 판단 빗나감";
+      lines.push(`실제로는 ${moveTxt(mv, r.unit)} ${mv > 0 ? "올랐는데" : "내렸는데"} AI 는 반대로 봤어요 — 근거로 삼은 소식·과거 통계가 이번 흐름과 달랐어요.`);
+    }
+    if (r.prob <= 53) lines.push(`AI 도 확신이 낮았던(${r.prob}%) 반반 예측이었어요.`);
+    if (r.call === "down" && callStat && callStat.down.n >= 10 && callStat.down.k / callStat.down.n < 0.5)
+      lines.push(`하락 예측은 지금까지 ${callStat.down.n}번 중 ${callStat.down.k}번(${Math.round(callStat.down.k / callStat.down.n * 100)}%)만 맞았어요 — 상승 예측(${Math.round(callStat.up.k / Math.max(1, callStat.up.n) * 100)}%)보다 약해요.`);
+    if (r.flip) lines.push(`AI 가 미리 적어 둔 '틀리는 경우': ${r.flip}`);
+    return { tag, lines, news: newsIn(r) };
+  }
+
   // ── 자료(10분 기억) ──
   let rows = null, at = 0, loading = false, err = null;
   async function pages(q, n = 5) {
@@ -53,17 +110,20 @@
     const since = kstDay(Date.now() - 50 * DAY);
     try {
       const [a, c] = await Promise.all([
-        pages(() => db.from("ai_forecasts").select("day,slot,pid,horizon,name,call,prob,reason,flip,unit,base_value,base_date,steps,target_date,target_value,move,outcome").in("horizon", ["1d", "3d", "1w", "1m"]).gte("day", since).order("day", { ascending: false })),
-        pages(() => db.from("cart_forecasts").select("day,made_at,kind,code,name,horizon,call,prob,reason,flip,unit,base_value,base_date,steps,target_date,target_value,move,outcome").in("horizon", ["1d", "3d", "1w", "1m"]).gte("day", since).order("made_at", { ascending: false }), 3).catch(() => []),
+        pages(() => db.from("ai_forecasts").select("day,slot,pid,horizon,name,call,prob,reason,flip,unit,band,base_value,base_date,steps,target_date,target_value,move,outcome").in("horizon", ["1d", "3d", "1w", "1m"]).gte("day", since).order("day", { ascending: false })),
+        pages(() => db.from("cart_forecasts").select("day,made_at,kind,code,name,horizon,call,prob,reason,flip,unit,band,base_value,base_date,steps,target_date,target_value,move,outcome").in("horizon", ["1d", "3d", "1w", "1m"]).gte("day", since).order("made_at", { ascending: false }), 3).catch(() => []),
       ]);
       const out = a.map(r => ({ ...r, src: "ai", key: `ai|${r.pid}`, coin: COIN.has(r.pid) }));
       const seen = new Set();   // 상품담기: 같은 날 같은 상품을 여러 번 분석했으면 가장 늦은 것 하나만
       for (const r of c) { const k = `${r.day}|${r.kind}|${r.code}|${r.horizon}`; if (seen.has(k)) continue; seen.add(k); out.push({ ...r, src: "cart", key: `cart|${r.kind}|${r.code}`, coin: r.kind === "px" && COIN.has(r.code) }); }
       rows = out; at = Date.now();
+      const g = out.filter(r => r.outcome != null), st = c => { const x = g.filter(r => r.call === c); return { n: x.length, k: x.filter(r => r.outcome === 1).length }; };
+      callStat = { up: st("up"), down: st("down") };
     } catch (e) { err = e; }
     loading = false; draw();
   }
 
+  const TAGC = { "작은 움직임": "t-small", "시장 전체 흐름": "t-mkt", "예상 밖 큰 움직임": "t-big", "방향 판단 빗나감": "t-dir" };
   // ── 상자 ──
   const box = el("section", "av-box"); box.id = "aiVerdict";
   const divider = el("div", "av-div", "📐 아래는 예전 '반영' — 뉴스 규칙으로 매일 07:09 에 미리 남긴 시세 기울기 기록이에요.");
@@ -121,6 +181,18 @@
     sum.append(bar);
     const allG = mine.filter(r => r.outcome != null), allK = allG.filter(r => r.outcome === 1).length;
     sum.append(el("small", "av-muted", `동전 던지기라면 50%예요. 이 기간 예측 전체(최근 50일): ${allG.length ? `${allG.length}번 중 ${allK}번 맞음 (${Math.round(allK / allG.length * 100)}%)` : "아직 채점된 것 없음"}.`));
+    // 이 기간(최근 50일) 틀린 이유 모아 보기
+    const miss = allG.filter(r => r.outcome === 0);
+    if (miss.length) {
+      const cnt = new Map(); for (const r of miss) { const c = causeOf(r)?.tag; if (c) cnt.set(c, (cnt.get(c) || 0) + 1); }
+      const why = el("div", "av-whysum");
+      why.append(el("small", "av-muted", `틀린 ${miss.length}번의 첫 원인`));
+      for (const [t, n] of [...cnt].sort((a, b) => b[1] - a[1])) why.append(el("span", `av-tag ${TAGC[t] || ""}`, `${t} ${n}`));
+      const up = allG.filter(r => r.call === "up"), dn = allG.filter(r => r.call === "down"), hi = allG.filter(r => r.prob >= 58);
+      const pc = xs => `${xs.filter(r => r.outcome === 1).length}/${xs.length}`;
+      why.append(el("small", "av-muted av-wide", `상승 예측 ${pc(up)} 맞음 · 하락 예측 ${pc(dn)} 맞음${hi.length ? ` · 확률 58% 이상만 ${pc(hi)} 맞음` : ""}`));
+      sum.append(why);
+    }
     box.append(sum);
 
     // 줄
@@ -150,11 +222,20 @@
     if (r.outcome != null) v.append(el("small", null, `${fmtV(Number(r.base_value), r.unit)} → ${fmtV(Number(r.target_value), r.unit)} `), el("b", Number(r.move) > 0 ? "up" : Number(r.move) < 0 ? "down" : null, moveTxt(r.move, r.unit)));
     else v.append(el("small", null, `기준 ${r.base_value == null ? "그날 종가" : fmtV(Number(r.base_value), r.unit)} · ${dueTxt(r)}`));
     s.append(v);
+    const cz = causeOf(r);
+    if (cz) s.append(el("span", `av-tag ${TAGC[cz.tag] || ""}`, `원인: ${cz.tag}`));
     d.append(s);
     const body = el("div", "av-why");
     body.append(el("small", "av-muted", `예측: ${mdw(r.day)} · 기준 ${String(r.base_date || "").slice(0, 10) ? md(String(r.base_date).slice(0, 10)) : "–"} 값${r.target_date ? ` → 결과 ${md(String(r.target_date).slice(0, 10))} 값` : ""}${r.src === "cart" ? " · 🛒 상품담기" : ""}`));
     if (r.reason) body.append(el("div", null, `💬 ${r.reason}`));
-    if (r.flip) body.append(el("div", "av-muted", `↩ 틀리게 되는 경우: ${r.flip}`));
+    if (r.flip && r.outcome !== 0) body.append(el("div", "av-muted", `↩ 틀리게 되는 경우: ${r.flip}`));
+    if (cz) {
+      const c = el("div", "av-cause");
+      c.append(el("b", null, `🔍 왜 틀렸을까 — ${cz.tag}`));
+      for (const t of cz.lines) c.append(el("div", null, `• ${t}`));
+      if (cz.news.length) { c.append(el("small", "av-muted", "그 기간 관련 소식")); for (const n of cz.news) { const a = el("a", null, n.tr || n.title); a.href = "#"; a.onclick = e => { e.preventDefault(); if (typeof openItem === "function") { showTab("news"); openItem(n); } }; const li = el("div", "av-news"); li.append(a, el("small", "av-muted", ` ${n.source_name}`)); c.append(li); } }
+      body.append(c);
+    }
     if (r.outcome != null) body.append(el("div", st === "hit" ? "av-good" : "av-bad", st === "hit" ? `✅ ${r.call === "up" ? "올랐어요" : "내렸어요"} — 예측이 맞았어요.` : `❌ ${Number(r.move) > 0 ? "올랐어요" : Number(r.move) < 0 ? "내렸어요" : "그대로였어요"} — 예측과 반대였어요.`));
     d.append(body);
     return d;
@@ -213,6 +294,12 @@
 .av-val { margin-left: auto; font-size: 12.5px; text-align: right; } .av-val small { color: var(--muted); } .av-val b { font-size: 13.5px; } .av-val .up { color: var(--up); } .av-val .down { color: var(--down); }
 .av-why { display: grid; gap: 4px; padding: 0 12px 10px 40px; font-size: 13px; line-height: 1.6; }
 .av-div { font-size: 12.5px; color: var(--muted); padding: 8px 10px; border-top: 1px dashed var(--line, #2a3340); margin-bottom: 6px; }
+.av-tag { font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--tc, #94a3b8); color: var(--tc, #94a3b8); background: rgba(127, 127, 127, .06); white-space: nowrap; }
+.t-small { --tc: #94a3b8; } .t-mkt { --tc: #38bdf8; } .t-big { --tc: #f59e0b; } .t-dir { --tc: #f472b6; }
+.av-whysum { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding-top: 6px; border-top: 1px dashed var(--line, #2a3340); } .av-wide { width: 100%; }
+.av-cause { display: grid; gap: 3px; padding: 8px 10px; border-radius: 9px; background: rgba(239, 68, 68, .07); border: 1px solid rgba(239, 68, 68, .25); }
+.av-cause b { font-size: 13px; } .av-news { font-size: 12.5px; } .av-news a { color: var(--text); }
+html[data-theme="light"] .t-mkt { --tc: #0369a1; } html[data-theme="light"] .t-big { --tc: #b45309; } html[data-theme="light"] .t-dir { --tc: #be185d; } html[data-theme="light"] .t-small { --tc: #64748b; }
 html[data-theme="light"] #aiVerdict { --av-hit: #16a34a; --av-miss: #dc2626; }
 @media (max-width: 600px) { .av-tabs button { padding: 7px 3px; } .av-tabs button b { font-size: 13px; } .av-val { margin-left: 30px; width: 100%; text-align: left; } .av-why { padding-left: 12px; } .av-big b { font-size: 19px; } }
 `;
