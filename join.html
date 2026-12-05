@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b0f17">
+<title>세계 뉴스 지도 · 가입 신청</title>
+<!-- 회원 가입 신청 + (승인 링크로 들어오면) 비밀번호 정하기 — 2026-12-06. 서버: supabase/functions/members (개인 저장소) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" integrity="sha384-GIdEBaqGN9mNkDkMkzMHW8EKUqtpPIe/sLj1X7DIrnc9uPtLROJgmuDlh+3rBw0j" crossorigin="anonymous">
+<script>try { if (localStorage.getItem("theme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
+<style>
+:root { --bg: #0b0f17; --panel: #111827; --line: #243044; --text: #e6e9ef; --muted: #94a3b8; --accent: #818cf8; --ok: #34d399; --err: #fca5a5; }
+html[data-theme="light"] { --bg: #f5f7fb; --panel: #ffffff; --line: #d8dee9; --text: #111827; --muted: #5b6474; --accent: #6366f1; --ok: #047857; --err: #b91c1c; }
+* { box-sizing: border-box; } [hidden] { display: none !important; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text);
+  font-family: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; word-break: keep-all; }
+main { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+form, .box { width: min(420px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; display: grid; gap: 12px; }
+h1 { margin: 0; font-size: 21px; } h1 small { display: block; font-size: 13px; color: var(--muted); font-weight: 400; margin-top: 4px; }
+p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--muted); }
+label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+input, textarea { font: inherit; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 11px 12px; width: 100%; }
+textarea { min-height: 84px; resize: vertical; }
+input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { font: inherit; cursor: pointer; }
+button[type="submit"] { margin-top: 4px; background: var(--accent); color: #0b0f17; border: 0; border-radius: 8px; padding: 12px; font-weight: 800; font-size: 15px; }
+html[data-theme="light"] button[type="submit"] { color: #fff; }
+button:disabled { opacity: .6; cursor: default; }
+.privacy { font-size: 12.5px; line-height: 1.6; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; color: var(--muted); }
+.privacy b { color: var(--text); }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; color: var(--text); }
+.check input { width: auto; margin-top: 3px; }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.err { color: var(--err); font-size: 14px; min-height: 1.2em; }
+.done { color: var(--ok); font-size: 15px; font-weight: 700; }
+.who { font-size: 15px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+a { color: var(--accent); }
+.foot { font-size: 12.5px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <!-- ① 가입 신청 -->
+  <form id="req" hidden novalidate>
+    <h1>세계 뉴스 지도 가입 신청 <small>운영자가 아는 분만 쓰는 무료 개인 사이트예요. 신청하면 운영자가 확인한 뒤 가입 링크를 보내 드려요.</small></h1>
+    <label>이름 <input id="name" maxlength="40" autocomplete="name" required></label>
+    <label>이메일 (로그인 아이디가 돼요) <input id="email" type="email" maxlength="120" autocomplete="email" required></label>
+    <label>신청 이유·운영자와의 관계 (선택) <textarea id="reason" maxlength="500" placeholder="예: ○○ 소개로 신청해요"></textarea></label>
+    <div class="hp" aria-hidden="true"><label>비워 두세요 <input id="hp" tabindex="-1" autocomplete="off"></label></div>
+    <div class="privacy">
+      <b>개인정보 안내</b><br>
+      · 받는 것: 이름, 이메일, 신청 이유<br>
+      · 쓰는 곳: 가입 승인과 로그인(다른 곳에 주거나 광고에 쓰지 않아요)<br>
+      · 보관: 거절된 신청은 30일, 처리 안 된 신청은 60일 뒤 지워요. 회원 정보는 탈퇴를 요청하면 지워요.<br>
+      · 동의하지 않으면 가입할 수 없어요.
+    </div>
+    <label class="check"><input id="consent" type="checkbox"> 위 개인정보 안내에 동의해요</label>
+    <button type="submit">가입 신청하기</button>
+    <div class="err" id="reqErr" role="alert"></div>
+    <p class="foot">이미 회원이면 <a href="./">로그인</a></p>
+  </form>
+
+  <!-- ② 승인 링크로 들어옴: 비밀번호 정하기 -->
+  <form id="pw" hidden novalidate>
+    <h1 id="pwTitle">비밀번호 정하기 <small>가입이 승인됐어요. 비밀번호를 정하면 바로 쓸 수 있어요.</small></h1>
+    <div class="who" id="who">확인하는 중…</div>
+    <input id="pwUser" type="email" autocomplete="username" hidden>
+    <label>새 비밀번호 (8자 이상) <input id="pw1" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+    <label>한 번 더 <input id="pw2" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+    <button type="submit" id="pwBtn" disabled>비밀번호 정하고 시작하기</button>
+    <div class="err" id="pwErr" role="alert"></div>
+  </form>
+
+  <!-- ③ 끝 -->
+  <div class="box" id="msg" hidden><p class="done" id="msgText"></p><p id="msgSub"></p><p class="foot"><a href="./">세계 뉴스 지도로 가기</a></p></div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js" integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
+<script>
+"use strict";
+const SUPABASE_URL = "https://wxdhvgnnodkgsvtgpcth.supabase.co";
+const SUPABASE_KEY = "sb_publishable_AZqM2_2p9WybT729g2EOpg_PIqs6a8-";   // 공개 키(index.html 과 같음)
+const FN = `${SUPABASE_URL}/functions/v1/members`;
+const $ = id => document.getElementById(id);
+
+async function call(mode, body) {
+  let r;
+  try { r = await fetch(`${FN}?mode=${mode}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+  catch { throw new Error("인터넷 연결을 확인해 주세요."); }
+  let j = {}; try { j = await r.json(); } catch {}
+  if (!r.ok || j.error) throw new Error(j.error || `오류 (${r.status})`);
+  return j;
+}
+function finish(text, sub) {
+  $("req").hidden = true; $("pw").hidden = true; $("msg").hidden = false;
+  $("msgText").textContent = text; $("msgSub").textContent = sub || "";
+}
+
+// 주소 끝 #code=… 는 서버로만 보내고 주소창에서는 바로 지움(다른 사람이 화면을 봐도 안 남게)
+const code = (location.hash.match(/[#&]code=([A-Za-z0-9_-]{32})/) || [])[1];
+if (code) history.replaceState(null, "", location.pathname);
+
+if (!code) {
+  $("req").hidden = false;
+  $("req").addEventListener("submit", async e => {
+    e.preventDefault();
+    const btn = e.submitter || $("req").querySelector("button"); $("reqErr").textContent = "";
+    if (!$("name").value.trim()) return ($("reqErr").textContent = "이름을 적어 주세요.");
+    if (!$("email").checkValidity() || !$("email").value.trim()) return ($("reqErr").textContent = "이메일 주소를 확인해 주세요.");
+    if (!$("consent").checked) return ($("reqErr").textContent = "개인정보 안내에 동의해 주세요.");
+    btn.disabled = true;
+    try {
+      const j = await call("request", { name: $("name").value, email: $("email").value, reason: $("reason").value, consent: true, hp: $("hp").value });
+      finish(j.already === "member" ? "이미 회원이에요" : j.already ? "이미 신청돼 있어요" : "신청됐어요 ✓", j.msg || "");
+    } catch (err) { $("reqErr").textContent = err.message; btn.disabled = false; }
+  });
+} else {
+  $("pw").hidden = false;
+  call("peek", { code }).then(j => {
+    $("who").textContent = `${j.name} · ${j.email}`;
+    $("pwUser").value = j.email;
+    if (j.kind === "reset") $("pwTitle").firstChild.textContent = "새 비밀번호 정하기 ";
+    $("pwBtn").disabled = false; $("pw1").focus();
+  }).catch(err => { $("who").textContent = "—"; $("pwErr").textContent = err.message; });
+  $("pw").addEventListener("submit", async e => {
+    e.preventDefault();
+    const p1 = $("pw1").value, p2 = $("pw2").value; $("pwErr").textContent = "";
+    if (p1.length < 8) return ($("pwErr").textContent = "비밀번호는 8자 이상으로 해 주세요.");
+    if (p1 !== p2) return ($("pwErr").textContent = "두 비밀번호가 달라요.");
+    $("pwBtn").disabled = true;
+    try {
+      const j = await call("claim", { code, password: p1 });
+      try {
+        const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        const { error } = await db.auth.signInWithPassword({ email: j.email, password: p1 });
+        if (!error) { location.replace("./"); return; }
+      } catch {}
+      finish("비밀번호를 정했어요 ✓", `이제 ${j.email} 과 방금 정한 비밀번호로 로그인하세요.`);
+    } catch (err) { $("pwErr").textContent = err.message; $("pwBtn").disabled = false; }
+  });
+}
+</script>
+</body>
+</html>

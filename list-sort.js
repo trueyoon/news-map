@@ -316,4 +316,8 @@
   const av = document.createElement("script");
   av.src = "ai-verdict.js";
   document.head.append(av);
+  // 운영자에게만 "👥 회원" 단추(admin-link.js, 2026-12-06) — 가입 신청 승인·회원 정지는 admin.html
+  const ad = document.createElement("script");
+  ad.src = "admin-link.js";
+  document.head.append(ad);
 })(typeof globalThis !== "undefined" ? globalThis : this);
