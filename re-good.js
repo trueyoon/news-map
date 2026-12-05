@@ -27,7 +27,8 @@
     return c ? SGG[c].name.split(" ")[0] : k;
   };
   // 기간(2026-12-03 사용자 "1주일이 너무 길고 업데이트가 안 된 것 같아"): [오늘 | 3일 | 7일 | 30일], 처음엔 3일(기억 이름 reGoodDays2 — 예전 30일 기억은 안 이어 씀)
-  const PERIODS = [[1, "오늘"], [3, "3일"], [7, "7일"], [30, "30일"]];
+  // 이름(2026-12-06 사용자 "3일·7일이 앞으로의 결과를 말하는 건가?"): 지난 소식을 보는 기간이라는 게 드러나게 "최근 N일"
+  const PERIODS = [[1, "오늘"], [3, "최근 3일"], [7, "최근 7일"], [30, "최근 30일"]];
   let days = store.get("reGoodDays2", 3); if (!PERIODS.some(p => p[0] === days)) days = 3;
   const LIVE_MS = 10 * 60e3;                               // 오늘 소식은 10분마다 다시(탭이 열려 있을 때만)
 
@@ -133,7 +134,7 @@
     c.append(head, h);
     if (prob) {
       const pr = el("div", `gn-prob ${prob.up >= 50 ? "up" : "down"}`);
-      pr.append(el("b", null, `${prob.up >= 50 ? "▲" : "▼"} 3개월 상승 확률 ${prob.up}%`), el("small", null, ` ${prob.zone} AI 예측`));
+      pr.append(el("b", null, `${prob.up >= 50 ? "▲" : "▼"} 앞으로 3개월 상승 확률 ${prob.up}%`), el("small", null, ` ${prob.zone} AI 예측`));
       c.append(pr);
     }
     if (desc) { const d = el("p", "gn-desc"); if (desc instanceof Node) d.append(desc); else d.textContent = desc; c.append(d); }
@@ -151,7 +152,12 @@
     const my = ++seq;
     const top = el("div", "gn-top");
     const per = el("div", "gn-chips");
-    for (const [d, lab] of PERIODS) { const b = el("button", d === days ? "on" : null, lab); b.type = "button"; b.addEventListener("click", () => { days = d; store.set("reGoodDays2", d); render(); }); per.append(b); }
+    per.append(el("span", "gn-per-lab", "📅 이 기간에 나온 소식:"));
+    for (const [d, lab] of PERIODS) {
+      const b = el("button", d === days ? "on" : null, lab); b.type = "button";
+      b.title = d === 1 ? "오늘(한국 날짜) 나온 호재 소식만 봐요" : `오늘 포함 지난 ${d}일 동안 나온 호재 소식을 봐요 (앞으로의 예측 기간이 아니에요)`;
+      b.addEventListener("click", () => { days = d; store.set("reGoodDays2", d); render(); }); per.append(b);
+    }
     top.append(el("b", null, "📣 호재 뉴스"), per);
     pane.replaceChildren(top, el("p", "gn-note", "불러오는 중…"));
     let D;
@@ -217,7 +223,8 @@
     best = cards.find(x => x.args.onOpen);
     if (!local.length && !W.length) grid.append(el("p", "gn-note", "아직 모인 호재 소식이 없어요."));
     const detail = el("div", "gn-detail"); detail.id = "gnDetail"; detail.hidden = true;
-    pane.replaceChildren(top, grid, detail,
+    const help = el("p", "gn-help", `📅 위 버튼은 ${days === 1 ? "오늘" : `지난 ${days}일(오늘 포함)`} 동안 나온 호재 소식을 모아 보는 기간이에요 — 앞으로의 기간이 아니에요. 앞날에 대한 숫자는 카드의 "앞으로 3개월 상승 확률"(권역 AI 예측)뿐이고, 이 숫자는 버튼과 상관없이 같아요.`);
+    pane.replaceChildren(top, help, grid, detail,
       el("p", "gn-note", "정렬: 3개월 상승 확률 높은 순 — 그 지역이 속한 권역(서울 5·경기 5)의 AI 예측(매주 월요일, 아파트 값 기준). 같은 권역이면 같은 확률이라, 같을 땐 새 호재가 많은 곳이 먼저. 확률이 없는 카드(나라 전체 등)는 맨 뒤."),
       el("p", "gn-note", `오늘 소식은 바로(1분마다 모이는 뉴스에서, 10분마다 새로) · 어제까지는 매일 새벽 정리분. 새 소식일수록 무겁게 셈(오늘 3 · 어제 2.5 · 3일 안 2 · 7일 안 1.5).`),
       el("p", "gn-note", `호재 = ${days === 1 ? "오늘" : `최근 ${days}일(오늘 포함)`} 그 지역 부동산 소식 중 교통·개발·재건축·공급 주제이면서 제목에 좋은 쪽 움직임 낱말(착공·개통·연장·선정·승인·지정·협약 등)이 있고 사고·지연·무산·급랭·점검 같은 말이 없는 것. 세계 소식은 산업 기사 수(최근 7일)와 그 산업 단지·기업이 있는 곳(알려진 위치 목록). 1년 아파트값 = 시·구 ㎡당 중간값의 최근 3달 vs 1년 전.`
@@ -311,7 +318,8 @@ html[data-theme=light] .gn { --gn-card: #ffffff; --gn-ink: #111827; --gn-sub: #4
 .gn, .gn * { word-break: keep-all; overflow-wrap: anywhere; letter-spacing: -0.005em; }
 .gn-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; } .gn-top > b { font-size: 17px; }
 .gn-upd { color: var(--muted); font-size: 11.5px; margin-left: 8px; font-weight: 400; } .gn-top > b + small { flex: 1; }
-.gn-chips { display: flex; gap: 4px; } .gn-chips button { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+.gn-chips { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; } .gn-per-lab { color: var(--muted); font-size: 12px; margin-right: 2px; }
+.gn-help { color: var(--muted); font-size: 12.5px; line-height: 1.55; margin: 6px 0 10px; word-break: keep-all; } .gn-chips button { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
 .gn-chips button.on { color: var(--text); font-weight: 800; border-color: var(--gn-acc); background: color-mix(in srgb, var(--gn-acc) 18%, transparent); }
 .gn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; align-items: stretch; }
 .gn-card { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 12px 20px; border-radius: 14px; background: var(--gn-card); color: var(--gn-ink);
