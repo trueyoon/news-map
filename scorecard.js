@@ -55,22 +55,14 @@
   let data = null, dataAt = 0;
   async function load() {
     if (data && Date.now() - dataAt < 10 * 60e3) return data;
-    const rows = [];
-    for (let off = 0; off < 20000; off += 1000) {
-      const r = await db.from("ai_forecasts").select("day,pid,horizon,name,call,prob,unit,move,band,outcome,target_date").order("day").order("pid").range(off, off + 999);
-      if (r.error) throw r.error;
-      rows.push(...(r.data || []));
-      if (!r.data || r.data.length < 1000) break;
-    }
-    // E 무승부(2026-12-05): 실제 변화가 그 기간 보통 움직임의 절반(band) 안이면 맞음·틀림에서 빼고 따로 셈(화면에서만 outcome 2)
-    for (const r of rows) if (r.outcome != null && r.band != null && Number(r.band) > 0 && Math.abs(Number(r.move)) < Number(r.band)) r.outcome = 2;
+    const { rows, past, dup } = await FCR.load();   // 되풀이·이미 지난 날을 뺀 줄, 무승부·모르겠음 표시까지(fc-rules.js)
     let re = [];
     try { const r = await db.from("re_forecasts").select("day,zone,outcome,target_months").limit(2000); if (!r.error) re = r.data || []; } catch { /* 없음 */ }
-    data = { rows, re }; dataAt = Date.now();
+    data = { rows, re, past, dup }; dataAt = Date.now();
     return data;
   }
 
-  let hz = store.get("aiScoreHz", "1w");
+  let hz = store.get("aiScoreHz2", "1d"), era = store.get("aiScoreEra", "new");   // era: 새 방식(12/17~) | 예전 방식
   async function draw() {
     const head = el("div", "rf-head");
     const x = el("button", "rf-x", "×"); x.type = "button"; x.setAttribute("aria-label", "닫기"); x.addEventListener("click", () => toggle(false));
@@ -79,29 +71,45 @@
     let D;
     try { D = await load(); } catch (e) { pop.replaceChildren(head, el("p", "empty", `불러오지 못했어요: ${e.message || e}`)); return; }
     if (pop.hidden) return;
-    const graded = D.rows.filter(r => r.outcome === 0 || r.outcome === 1);
+    const mineEra = D.rows.filter(r => FCR.isNew(r) === (era === "new"));
+    const graded = mineEra.filter(r => r.outcome === 0 || r.outcome === 1);
     const parts = [head];
+    const es = el("div", "fc-seg sc-seg");
+    for (const [e, t] of [["new", "새 방식 (12/17부터)"], ["old", "예전 방식 (~12/16)"]]) {
+      const b = es.appendChild(el("button", e === era ? "on" : null, t)); b.type = "button"; b.setAttribute("aria-pressed", String(e === era));
+      b.addEventListener("click", () => { era = e; store.set("aiScoreEra", e); draw(); });
+    }
+    parts.push(es, el("p", "sc-draw", era === "new"
+      ? "새 방식: 방향은 과거 10년으로 시험한 계산식(밤사이 미국 시장)이 정하고, 근거가 약하면 '모르겠음'이라고 해요. 아래 맞은 비율은 방향을 말한 것만 센 거예요. 최근 60일로 시험했을 때 내일 예측은 64%, 3일 뒤는 64%였어요."
+      : "예전 방식: 12월 5일에 넣은 '하락은 거르기' 규칙 때문에 거의 모든 예측이 상승으로 바뀌어 많이 틀렸어요. 그래서 그 규칙을 없앴고, 기록은 지우지 않고 남겨 둬요."));
     // 기간 탭
     const seg = el("div", "fc-seg sc-seg");
     for (const h of ["all", "1d", "3d", "1w", "1m"]) {
       const n = h === "all" ? graded.length : graded.filter(r => r.horizon === h).length;
       const b = seg.appendChild(el("button", h === hz ? "on" : null, `${HZ[h]}${n ? ` ${n}` : ""}`));
       b.type = "button"; b.setAttribute("aria-pressed", String(h === hz));
-      b.addEventListener("click", () => { hz = h; store.set("aiScoreHz", h); draw(); });
+      b.addEventListener("click", () => { hz = h; store.set("aiScoreHz2", h); draw(); });
     }
     parts.push(seg);
     const G = hz === "all" ? graded : graded.filter(r => r.horizon === hz);
-    const nDraw = (hz === "all" ? D.rows : D.rows.filter(r => r.horizon === hz)).filter(r => r.outcome === 2).length;
+    const inHz = hz === "all" ? mineEra : mineEra.filter(r => r.horizon === hz), nDraw = inHz.filter(r => r.outcome === 2).length;
+    const nUnk = inHz.filter(r => r.outcome === 3).length, rg = era === "new" ? inHz.filter(r => r.inR != null) : [];
+    if (nUnk) parts.push(el("p", "sc-draw", `🤷 '모르겠음' ${nUnk}번은 방향을 말하지 않은 것이라 맞음·틀림에 넣지 않았어요(방향을 말한 건 ${G.length}번).`));
+    if (rg.length) parts.push(el("p", "sc-draw", `📏 80% 범위: ${rg.length}번 중 ${rg.filter(r => r.inR).length}번(${pct(rg.filter(r => r.inR).length, rg.length)}%)이 범위 안에서 끝났어요 — 80%에 가까울수록 범위가 정확한 거예요.`));
     if (nDraw) parts.push(el("p", "sc-draw", `🤝 무승부 ${nDraw}번은 빼고 셌어요 — 실제 변화가 그 기간 보통 움직임의 절반도 안 돼 방향이 거의 우연으로 갈린 것이에요.`));
-    if (!G.length) parts.push(el("p", "sc-empty", `아직 채점된 ${HZ[hz]} 예측이 없어요. 아래 "채점 기다리는 예측"에서 첫 채점 예정일을 볼 수 있어요.`));
+    if (!G.length && era === "new" && (hz === "1w" || hz === "1m")) parts.push(el("p", "sc-empty", `${HZ[hz]} 뒤 방향은 시험해 보니 동전 던지기와 다르지 않아서, 새 방식은 방향을 말하지 않고 범위만 보여 줘요.`));
+    else if (!G.length) parts.push(el("p", "sc-empty", `아직 채점된 ${HZ[hz]} 예측이 없어요. 아래 "채점 기다리는 예측"에서 첫 채점 예정일을 볼 수 있어요.`));
     else parts.push(verdict(G), calib(G), dirs(G), trend(G), byProduct(G), recent(G));
-    parts.push(pending(D));
+    if (era === "new") parts.push(pending({ rows: mineEra, re: D.re }));
+    if (D.past || D.dup) parts.push(el("p", "sc-draw", `🧹 같은 날을 여러 번 맞힌 예측 ${D.dup}개(주말 등)와, 예측할 때 이미 지나간 날을 맞힌 예측 ${D.past}개는 셈에서 뺐어요.`));
     parts.push(el("div", "sc-how", null));
     const how = parts.at(-1);
     how.append(el("b", null, "읽는 법 · 한계"), el("ul", null));
     for (const t of [
       "맞음 = 예측한 기간 뒤 값이 예측할 때보다 높으면 '상승' 맞음, 낮으면 '하락' 맞음. 매일 밤 9시 반에 자동 채점(AI 를 부르지 않아 비용 없음).",
-      "무승부 = 실제 변화가 그 기간 보통 움직임의 절반도 안 되는 것. 우연을 실력으로 세지 않으려고 맞음·틀림 셈에서 빼요.",
+      "새 방식은 작은 움직임도 그대로 맞음·틀림으로 세요(시험할 때와 같은 방법).",
+      "맞음이 곧 수익은 아니에요 — 어제 마감 값과 오늘 마감 값을 견준 것이라, 아침 시작 가격에 이미 반영된 몫이 커요.",
+      "무승부(예전 방식만) = 실제 변화가 그 기간 보통 움직임의 절반도 안 되는 것. 우연을 실력으로 세지 않으려고 맞음·틀림 셈에서 빼요.",
       "실력 범위 = 표본이 적을 때 진짜 맞히는 비율이 있을 법한 범위(95%). 이 범위가 50% 위로 올라가야 '동전보다 낫다'고 말할 수 있어요.",
       "같은 날 여러 상품이 함께 오르내리면(예: 증시 급락일) 여러 예측이 한꺼번에 맞거나 틀려요 → 실제로 독립된 표본은 숫자보다 적어요. 몇 주 운이 좋거나 나쁠 수 있어요.",
       "'늘 상승이라고 했다면' = 아무 생각 없이 매번 상승이라고 했을 때의 맞은 비율. 오르는 장에서는 이 값이 높아서, AI 가 이것보다 나아야 의미가 있어요.",
@@ -141,7 +149,7 @@
   // ② 말한 확률 vs 실제
   function calib(G) {
     const box = el("div", "sc-sec");
-    box.append(el("h4", null, "AI 가 말한 확률, 믿어도 될까?"), el("p", "sc-note", "AI 가 '60%'라고 했을 때 실제로 60%쯤 맞았는지. 막대 = 실제 맞은 비율, 세로선 = AI 가 말한 확률 평균."));
+    box.append(el("h4", null, "말한 확률, 믿어도 될까?"), el("p", "sc-note", "AI 가 '60%'라고 했을 때 실제로 60%쯤 맞았는지. 막대 = 실제 맞은 비율, 세로선 = AI 가 말한 확률 평균."));
     const B = [[50, 54, "50~54%"], [55, 59, "55~59%"], [60, 64, "60~64%"], [65, 100, "65% 이상"]];
     const rows = [];
     for (const [a, b, lab] of B) {
@@ -162,11 +170,11 @@
         ? "👍 AI 가 확신을 높게 말할수록 실제로도 더 잘 맞았어요 → 확률이 높은 예측을 더 믿을 만해요(표본이 쌓이며 바뀔 수 있어요)."
         : "확신을 높게 말한 예측이 꼭 더 잘 맞지는 않았어요 → 확률 숫자를 그대로 믿기는 이르러요."));
     } else box.append(el("p", "sc-note", "구간마다 5번 이상 쌓이면 판단해 드려요."));
-    // 🎯 주목할 예측(58% 이상)
-    const S = G.filter(r => r.prob >= 58), W = G.filter(r => r.prob < 58);
+    // 🎯 또렷한 예측(새 방식 65% 이상, 예전 방식 58% 이상)
+    const CUT = era === "new" ? 65 : 58, S = G.filter(r => r.prob >= CUT), W = G.filter(r => r.prob < CUT);
     if (S.length) {
       const ks = S.filter(r => r.outcome === 1).length, kw = W.filter(r => r.outcome === 1).length;
-      box.append(el("p", "sc-focus", `🎯 주목할 예측(확률 58% 이상): ${S.length}번 중 ${ks}번 맞음 (${pct(ks, S.length)}%)${W.length ? ` · 나머지(58% 미만): ${pct(kw, W.length)}% (${kw}/${W.length})` : ""}`));
+      box.append(el("p", "sc-focus", `🎯 또렷한 예측(확률 ${CUT}% 이상): ${S.length}번 중 ${ks}번 맞음 (${pct(ks, S.length)}%)${W.length ? ` · 나머지(${CUT}% 미만): ${pct(kw, W.length)}% (${kw}/${W.length})` : ""}`));
     }
     return box;
   }

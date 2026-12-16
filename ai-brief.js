@@ -11,12 +11,12 @@
   if (typeof db === "undefined" || typeof el !== "function") return;
   const H = 3600e3;
   const TX = {
-    ko: { call: { up: "▲ 상승", down: "▼ 하락", flat: "→ 보합(옛 예측)" }, prob: p => `확률 ${p}%`, exp: v => `예상 ${v}`, hz: { "1d": "내일", "3d": "3일", "1w": "1주", "1m": "1달", "3m": "3개월" }, ai: "AI 한마디", fc: "AI 예측",
-      kinds: { P: "시세", N: "큰 소식", E: "뉴스 주제 → ETF", D: "공시", R: "부동산" }, tip: "AI(Claude)가 이 사이트의 기록 숫자만으로 쓴 참고용 예측·해설이에요. 틀릴 수 있고, 사라·팔라는 뜻이 아니에요." },
-    en: { call: { up: "▲ up", down: "▼ down", flat: "→ flat (old)" }, prob: p => `${p}% likely`, exp: v => `exp. ${v}`, hz: { "1d": "next day", "3d": "3 days", "1w": "1 wk", "1m": "1 mo", "3m": "3 mo" }, ai: "AI note", fc: "AI forecast",
-      kinds: { P: "Price", N: "Top story", E: "News theme → ETF", D: "Filing", R: "Real estate" }, tip: "Reference forecast/notes written by AI (Claude) from this site's recorded numbers only (in Korean). It can be wrong and is not a recommendation." },
-    ja: { call: { up: "▲ 上昇", down: "▼ 下落", flat: "→ 横ばい（旧）" }, prob: p => `確率${p}%`, exp: v => `予想 ${v}`, hz: { "1d": "翌日", "3d": "3日", "1w": "1週", "1m": "1か月", "3m": "3か月" }, ai: "AIひとこと", fc: "AI予測",
-      kinds: { P: "相場", N: "大きなニュース", E: "ニューステーマ→ETF", D: "開示", R: "不動産" }, tip: "AI（Claude）が当サイトの記録の数字だけで書いた参考用の予測・解説です（韓国語）。誤りがあり得て、売買の勧めではありません。" },
+    ko: { call: { up: "▲ 상승", down: "▼ 하락", flat: "→ 보합(옛 예측)" }, prob: p => `확률 ${p}%`, exp: v => `예상 ${v}`, hz: { "1d": "내일", "3d": "3일", "1w": "1주", "1m": "1달", "3m": "3개월" }, ai: "AI 한마디", fc: "AI 예측", hold: "🤷 방향은 모르겠음", rng: v => `80% 범위 ${v}`,
+      kinds: { P: "시세", O: "밤사이 미국", T: "계산식", M: "장 소식", N: "큰 소식", E: "뉴스 주제 → ETF", D: "공시", R: "부동산" }, tip: "AI(Claude)가 이 사이트의 기록 숫자만으로 쓴 참고용 예측·해설이에요. 틀릴 수 있고, 사라·팔라는 뜻이 아니에요." },
+    en: { call: { up: "▲ up", down: "▼ down", flat: "→ flat (old)" }, prob: p => `${p}% likely`, exp: v => `exp. ${v}`, hz: { "1d": "next day", "3d": "3 days", "1w": "1 wk", "1m": "1 mo", "3m": "3 mo" }, ai: "AI note", fc: "AI forecast", hold: "🤷 no clear direction", rng: v => `80% range ${v}`,
+      kinds: { P: "Price", O: "US overnight", T: "Model", M: "Market news", N: "Top story", E: "News theme → ETF", D: "Filing", R: "Real estate" }, tip: "Reference forecast/notes written by AI (Claude) from this site's recorded numbers only (in Korean). It can be wrong and is not a recommendation." },
+    ja: { call: { up: "▲ 上昇", down: "▼ 下落", flat: "→ 横ばい（旧）" }, prob: p => `確率${p}%`, exp: v => `予想 ${v}`, hz: { "1d": "翌日", "3d": "3日", "1w": "1週", "1m": "1か月", "3m": "3か月" }, ai: "AIひとこと", fc: "AI予測", hold: "🤷 方向は不明", rng: v => `80%範囲 ${v}`,
+      kinds: { P: "相場", O: "米国の夜間", T: "計算式", M: "市況", N: "大きなニュース", E: "ニューステーマ→ETF", D: "開示", R: "不動産" }, tip: "AI（Claude）が当サイトの記録の数字だけで書いた参考用の予測・解説です（韓国語）。誤りがあり得て、売買の勧めではありません。" },
   };
   const tx = k => (TX[typeof LANG === "string" ? LANG : "ko"] || TX.ko)[k];
 
@@ -50,6 +50,9 @@
   function factLine(f) {
     switch (f.id?.[0]) {
       case "P": return `${f.name} ${Number(f.value).toLocaleString()} (${f.change}, ${f.as_of})`;
+      case "O": { const v = [["S&P500", f.sp500], ["나스닥", f.nasdaq], ["반도체", f.us_semiconductor], ["미국 10년 금리", f.us_10y_yield], ["원/달러", f.usd_krw]].filter(x => x[1] != null).map(x => x.join(" ")); return v.length ? `밤사이 미국(${f.us_last_day} 장까지): ${v.join(" · ")}` : "한국 장이 끝난 뒤 새로 끝난 미국 장이 아직 없음"; }
+      case "T": { const t = ["1d", "3d"].filter(h => f[h]?.prob).map(h => `${tx("hz")[h]} ${f[h].direction} ${f[h].prob}%(지난 시험에서 100번 중 ${f[h].tested_right_pct}번 맞음)`); return t.length ? `과거로 시험한 계산식: ${t.join(" · ")}` : "과거로 시험한 계산식: 방향을 말할 만큼 뚜렷하지 않음"; }
+      case "M": return `${f.title} — ${f.source || ""}`;
       case "N": return `${f.title} — ${f.source || ""}${f.articles ? ` · 기사 ${f.articles}건` : ""}`;
       case "E": return `${f.theme}: 24시간 ${f.articles_24h}건 · 평소의 ${f.vs_usual} → ${f.etf}${f.etf_1y_position ? ` · ${f.etf_1y_position}` : ""}`;
       case "D": return `${f.company} · ${f.kind} · ${f.report}${f.past_same_kind_5d_vs_market ? ` · ${f.past_same_kind_5d_vs_market}` : ""}`;
@@ -81,14 +84,17 @@
   }
   // 예측 한 조각 글: "▲ 상승 확률 58% · 예상 +1.5%" (사용자 2026-11-20 "55%가 0.5배 오른다는 뜻? %를 눈에 보이게" — 확률과 예상 변화율을 나눠 씀)
   const expText = f => f.exp_move == null ? null : `${f.exp_move > 0 ? "+" : "−"}${Math.abs(f.exp_move)}${f.unit || "%"}`;
-  function fcText(f) { const e = expText(f); return `${tx("call")[f.call]} ${tx("prob")(f.prob)}${e ? ` · ${tx("exp")(e)}` : ""}`; }
+  function fcText(f) {
+    const R = f.range != null && globalThis.FCR ? FCR.rangeTxt(f.range, f.unit) : null;
+    if (f.hold) return `${tx("hold")}${R ? ` (${tx("rng")(R)})` : ""}`;
+    const e = expText(f); return `${tx("call")[f.call]} ${tx("prob")(f.prob)}${e ? ` · ${tx("exp")(e)}` : ""}`; }
   // 예측 한 줄(색: 상승 빨강 · 하락 파랑 — 사용자 요청, 화면 언어의 오름·내림 색 --up/--down): "🔮 1주 ▲ 상승 확률 58% · 예상 +1.5%  |  1달 ▼ 하락 확률 52% · 예상 −0.8%"
   function fcLine(byH) {
     const hs = ["1d", "3d", "1w", "1m", "3m"].filter(h => byH?.[h]);   // 3일(3d) 2026-12-05 추가   // 내일(1d) 2026-12-03 추가
     if (!hs.length) return null;
     const span = el("span");
     span.append("🔮 ");
-    hs.forEach((h, i) => { if (i) span.append(el("span", "fc-sep", " | ")); span.append(`${tx("hz")[h]} `, el("span", `fc-${byH[h].call}`, fcText(byH[h]))); });
+    hs.forEach((h, i) => { if (i) span.append(el("span", "fc-sep", " | ")); span.append(`${tx("hz")[h]} `, el("span", byH[h].hold ? "fc-unk" : `fc-${byH[h].call}`, fcText(byH[h]))); });
     return span;
   }
   // 칸에 붙는 작은 상자: 예측 줄 + 한마디 + 근거
@@ -164,6 +170,7 @@
 .ai-fcline:hover { text-decoration: underline; }
 .ai-fcline .fc-sep { color: var(--muted); font-weight: 400; }
 .fc-up { color: var(--up); } .fc-down { color: var(--down); }
+.fc-unk { color: var(--muted); font-weight: 400; }
 .ai-note1 { color: var(--text); }
 .ai-facts summary { cursor: pointer; color: var(--muted); font-size: 11px; }
 .ai-facts ul { list-style: none; margin: 3px 0 0; padding: 0; display: grid; gap: 2px; }

@@ -106,7 +106,8 @@
     const fs = lastFc(it), fc = h => fs.find(f => f.horizon === h);
     const aiSig = (h, ko) => {
       const f = fc(h); if (!f) return;
-      if (f.prob >= 55) (f.call === "up" ? pos : neg).push(`AI ${ko} 예측 ${f.call === "up" ? "▲ 상승" : "▼ 하락"} ${f.prob}% (${md(f.day)} 분석)`);
+      if (f.hold) info.push(`AI ${ko} 방향은 모르겠음 — 근거가 약해요`);
+      else if (f.prob >= 55) (f.call === "up" ? pos : neg).push(`AI ${ko} 예측 ${f.call === "up" ? "▲ 상승" : "▼ 하락"} ${f.prob}% (${md(f.day)} 분석)`);
       else info.push(`AI ${ko} 예측은 반반에 가까워요 (${f.call === "up" ? "상승" : "하락"} ${f.prob}%)`);
     };
     if (it.kind === "re") {
@@ -219,8 +220,8 @@
       for (const x of lp?.data || []) S.names.set(x.symbol, x.name_ko);
       for (const x of rg?.data || []) S.regions.set(x.sgg_cd, `${x.sido.replace(/특별시|광역시|도$/, "")} ${x.name}`);
       S.runs = runs.data || []; S.fcs = fcs || [];
-      // E 무승부(2026-12-05): 실제 변화가 그 기간 보통 움직임의 절반(band) 안이면 맞음·틀림에서 빼고 따로 셈(화면에서만 outcome 2)
-      for (const f of S.fcs) if (f.outcome != null && f.band != null && Number(f.band) > 0 && Math.abs(Number(f.move)) < Number(f.band)) { f.was = f.outcome; f.outcome = 2; }
+      // 2026-12-17 새 방식: 근거가 약하면 "모르겠음"(hold, 채점 뒤 outcome 3) + 80% 범위. 예전 방식은 무승부(2) — fc-rules.js 와 같은 셈
+      for (const f of S.fcs) { f.v2 = Number(f.basis?.v) === 2; if (f.v2) f.hold = !!f.basis.hold; FCR.mark(f); f.range = f.v2 && f.basis.range != null ? Number(f.basis.range) : null; }
       if (globalThis.LIVEQ?.load) await LIVEQ.load().catch(() => {});
       const got = await Promise.all(S.items.map(it => seriesOf(it).catch(e => ({ error: e.message }))));
       S.items.forEach((it, i) => S.data.set(it.id, got[i]));
@@ -299,7 +300,7 @@
     panel.append(cartBox());
     if (S.items.length) panel.append(signalBox(), compareBox(), aiBox());
     panel.append(resultBox(), scoreBox(),
-      el("p", "ct-muted", "ⓘ 값: 금융위원회 공공데이터(주식·ETF 종가 — 다음 영업일 오후), 한국투자증권(당일 시세), 이 사이트가 모은 시세, 국토교통부 실거래. AI 예측은 과거 비슷한 상황 통계를 출발점으로 한 확률이고, 투자 권유가 아니에요."));
+      el("p", "ct-muted", "ⓘ 값: 금융위원회 공공데이터(주식·ETF 종가 — 다음 영업일 오후), 한국투자증권(당일 시세), 이 사이트가 모은 시세, 국토교통부 실거래. AI 예측의 방향은 과거로 시험한 계산식이 정하고(근거가 약하면 '모르겠음'), 투자 권유가 아니에요."));
     for (const d of panel.querySelectorAll("details[data-k]")) if (open.has(d.dataset.k)) d.open = true;
     panel.scrollTop = keepY;
   }
@@ -488,11 +489,15 @@
     const rid = xs[0].run_id;
     return xs.filter(f => f.run_id === rid);
   }
+  const fcTxt = f => (f.hold ? "🤷 모르겠음" : `${f.call === "up" ? "▲ 상승" : "▼ 하락"} ${f.prob}%`);
   function fcCell(f, it) {
     const c = el("div", `ct-fc ${f.call}`);
-    c.append(el("small", "ct-muted", HZ_KO[f.horizon] || f.horizon), el("b", null, `${f.call === "up" ? "▲ 상승" : "▼ 하락"} ${f.prob}%`));
+    if (f.hold) c.className = "ct-fc";
+    c.append(el("small", "ct-muted", HZ_KO[f.horizon] || f.horizon), el("b", null, fcTxt(f)));
+    if (f.range != null) c.append(el("small", "ct-muted", `80% 범위 ${FCR.rangeTxt(f.range, f.unit)}`));
     if (f.exp_move != null) c.append(el("small", null, `예상 ${f.unit === "%p" ? `${sgn(Number(f.exp_move), 2)}%p` : `${sgn(Number(f.exp_move))}%`}`));
-    if (f.outcome === 2) c.append(el("small", "ct-muted", `🤝 무승부 — 작은 움직임 (${f.unit === "%p" ? `${sgn(Number(f.move), 2)}%p` : `${sgn(Number(f.move))}%`})`));
+    if (f.outcome === 3) c.append(el("small", "ct-muted", `결과 ${f.unit === "%p" ? `${sgn(Number(f.move), 2)}%p` : `${sgn(Number(f.move))}%`}${f.inR == null ? "" : f.inR ? " · 범위 안" : " · 범위 밖"}`));
+    else if (f.outcome === 2) c.append(el("small", "ct-muted", `🤝 무승부 — 작은 움직임 (${f.unit === "%p" ? `${sgn(Number(f.move), 2)}%p` : `${sgn(Number(f.move))}%`})`));
     else if (f.outcome != null) c.append(el("small", f.outcome ? "ct-hit" : "ct-miss", `${f.outcome ? "✅ 맞음" : "❌ 틀림"} (${f.unit === "%p" ? `${sgn(Number(f.move), 2)}%p` : `${sgn(Number(f.move))}%`})`));
     else c.append(el("small", "ct-muted", "채점 전"));
     return c;
@@ -582,7 +587,7 @@
     const b = el("button", "ct-go", running ? "🤖 분석 중… (1~2분 걸려요)" : `🤖 체크한 ${n}개 AI 분석·예측`); b.type = "button";
     b.disabled = running || !n;
     b.onclick = runAi;
-    box.append(b, el("small", "ct-muted", "상품마다 지금 상태 + 내일·3일·1주·1달 뒤(부동산 3개월) 오를지 내릴지 확률. 한 번에 약 100~300원(API 비용), 다른 AI 기능과 합쳐 하루 횟수 제한(회원은 하루 5번). 결과는 저장돼 기한이 지나면 자동 채점돼요."));
+    box.append(b, el("small", "ct-muted", "상품마다 지금 상태 + 내일·3일 뒤 방향(뚜렷할 때만)과 1주·1달까지의 범위(부동산은 3개월). 한 번에 약 100~300원(API 비용), 다른 AI 기능과 합쳐 하루 횟수 제한(회원은 하루 5번). 결과는 저장돼 기한이 지나면 자동 채점돼요."));
     if (runErr) box.append(el("small", "ct-err", runErr));
     return box;
   }
@@ -616,7 +621,7 @@
     box.append(head);
     if (note.headline?.text) box.append(el("p", "ct-hl", note.headline.text));
     if (note.overview?.text) box.append(el("p", null, note.overview.text));
-    box.append(el("small", "ct-muted", "읽는 법: \"▲ 상승 58%\" = 비슷한 날 100번이면 58번꼴로 오른다는 뜻(0.58배 오른다는 뜻 아님). 50%에 가까울수록 반반이에요."));
+    box.append(el("small", "ct-muted", "읽는 법: \"▲ 상승 65%\" = 비슷한 날 100번이면 65번꼴로 올랐다는 뜻(0.65배 오른다는 뜻 아님). 근거가 약하면 \"모르겠음\"이라고 하고 범위만 보여 줘요. 주식의 '내일' 방향은 밤사이 미국 시장을 보고 정해서, 아침 7시~장 열리기 전에 분석하면 가장 잘 나와요(장중·저녁엔 대부분 모르겠음)."));
     const fcs = S.fcs.filter(f => f.run_id === run.id), facts = new Map();
     for (const it of run.items || []) {
       const card = el("div", "ct-rcard");
@@ -632,11 +637,13 @@
         for (const h of hzList(it)) {
           const f = mine.find(x => x.horizon === h); if (!f) continue;
           const b = el("div", "ct-why");
-          b.append(el("b", null, `${HZ.find(x => x[0] === h)?.[2] || h}: ${f.call === "up" ? "▲ 상승" : "▼ 하락"} ${f.prob}%`));
+          b.append(el("b", null, `${HZ.find(x => x[0] === h)?.[2] || h}: ${fcTxt(f)}`));
           if (f.reason) b.append(el("div", null, f.reason));
           if (f.flip) b.append(el("div", "ct-muted", `↩ 틀리게 되는 경우: ${f.flip}`));
           const bs = f.basis, sim = bs?.similar;
           if (sim?.n) b.append(el("small", "ct-muted", `📊 과거 ${bs.years ? `${bs.years}년` : ""}, ${bs.from || "전체 기간"}: ${sim.n}번 중 ${sim.up ?? Math.round(sim.n * sim.up_pct / 100)}번 상승(${sim.up_pct}%)${sim.median_pct != null ? `, 중간값 ${sgn(Number(sim.median_pct))}%` : ""}`));
+          else if (f.v2 && f.basis.proof?.hit) b.append(el("small", "ct-muted", `🧪 ${f.basis.proof.own ? `이 종목의 최근 1년으로 시험: 방향을 말한 ${f.basis.proof.n}번 중 ${f.basis.proof.hit}% 맞음` : `지난 시험: 이 정도로 뚜렷한 날 100번 중 ${f.basis.proof.hit}번꼴로 맞음`}`));
+          else if (f.v2) { /* 모르겠음 — 근거 없음 */ }
           else if (f.anchor == null) b.append(el("small", "ct-muted", "📊 과거 통계 없음(자료가 짧거나 금리·부동산) — 확률을 낮게 잡았어요."));
           b.append(el("small", "ct-muted", `기준: ${f.base_value == null ? "그날 종가(들어오면 채움)" : f.kind === "re" ? `시·구 ㎡당 중간값 ${Math.round(Number(f.base_value)).toLocaleString()}만원` : fmtV(Number(f.base_value), f)} · ${f.kind === "re" ? String(f.base_date).slice(0, 7) : md(f.base_date)}`));
           dd.append(b);
@@ -655,12 +662,13 @@
   // 🎯 성적표
   function scoreBox() {
     const box = el("details", "ct-box"); box.dataset.k = "score";
-    const g = S.fcs.filter(f => f.outcome === 0 || f.outcome === 1), wait = S.fcs.filter(f => f.outcome == null), draws = S.fcs.filter(f => f.outcome === 2);
+    const U = FCR.dedupe(S.fcs, f => `${f.kind}|${f.code}`).rows;   // 같은 상품·기준일을 여러 번 분석한 것은 마지막 하나만
+    const g = U.filter(f => f.outcome === 0 || f.outcome === 1), wait = U.filter(f => f.outcome == null), draws = U.filter(f => f.outcome === 2 || f.outcome === 3);
     const hits = g.filter(f => f.outcome === 1).length;
     { const sm = el("summary"); sm.append(el("span", "ct-sec", "🎯 AI 예측 성적표"), el("small", "ct-muted", ` ${g.length ? `${g.length}번 중 ${hits}번 맞음 (${Math.round(hits / g.length * 100)}%)` : "아직 채점된 예측 없음"}`)); box.append(sm); }
     if (!S.fcs.length) { box.append(el("p", "ct-muted", "예측이 쌓이면 기간마다 얼마나 맞았는지 보여 줘요(동전 던지기 50%와 비교).")); return box; }
     const t = el("table", "ct-table"), hr = t.createTHead().insertRow();
-    for (const h of ["기간", "채점", "맞음", "맞은 비율", "무승부", "채점 기다림"]) hr.append(el("th", null, h));
+    for (const h of ["기간", "채점", "맞음", "맞은 비율", "무승부·모르겠음", "채점 기다림"]) hr.append(el("th", null, h));
     const tb = t.createTBody();
     for (const [h, ko] of HZ) {
       const gg = g.filter(f => f.horizon === h), ww = wait.filter(f => f.horizon === h), dd = draws.filter(f => f.horizon === h);
@@ -672,7 +680,7 @@
     // 확률별
     const bands = [[50, 55], [55, 60], [60, 101]].map(([a, b]) => { const xs = g.filter(f => f.prob >= a && f.prob < b); return { a, b, n: xs.length, h: xs.filter(f => f.outcome === 1).length }; }).filter(x => x.n);
     if (bands.length) box.append(el("p", null, `말한 확률별: ${bands.map(x => `${x.a}${x.b > 100 ? "% 이상" : `~${x.b - 1}%`} → ${x.n}번 중 ${x.h}번(${Math.round(x.h / x.n * 100)}%)`).join(" · ")}`));
-    box.append(el("small", "ct-muted", `무승부 = 실제 변화가 그 기간 보통 움직임의 절반도 안 돼 방향이 거의 우연으로 갈린 것 — 맞음·틀림에서 빼요. 30번 넘게 쌓여야 우연과 구별돼요. 같은 날 여러 상품이 함께 움직여서 실제로 따로 센 기회는 이보다 적어요. 채점은 매일 밤 9시 50분(공식 종가 기준, 부동산은 신고가 다 모인 달).`));
+    box.append(el("small", "ct-muted", `모르겠음 = 근거가 약해 방향을 말하지 않은 것(맞음·틀림에서 뺌). 무승부(12/16 이전) = 실제 변화가 그 기간 보통 움직임의 절반도 안 돼 방향이 거의 우연으로 갈린 것 — 맞음·틀림에서 빼요. 30번 넘게 쌓여야 우연과 구별돼요. 같은 날 여러 상품이 함께 움직여서 실제로 따로 센 기회는 이보다 적어요. 채점은 매일 밤 9시 50분(공식 종가 기준, 부동산은 신고가 다 모인 달).`));
     return box;
   }
 
