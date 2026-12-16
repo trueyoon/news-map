@@ -348,6 +348,7 @@
       s.append(g, el("p", "rfn-note", `아래 통계는 ${sggName(code)} 전체예요(동 단위 전월세 통계는 없어요).`));
       parts.push(s);
     }
+    if (kd === "apt" && globalThis.RERECENT?.mini) { const x = el("div", "rfn-ext"); parts.push(x); RERECENT.mini(x, code); }   // ⚡ 최근 4주(re-recent.js)
     // 📊 통계
     const span = `${ym(monthKey(4))}~${ym(monthKey(2))}`;
     const st = el("div", "rfn-sec"); const sh = el("div", "rfn-h", `📊 ${SGG[code].name} ${KN[kd]} 통계`); sh.append(el("small", null, ` 최근 3달(${span}) vs 1년 전`)); st.append(sh);

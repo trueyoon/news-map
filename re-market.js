@@ -119,6 +119,7 @@
     if (!rows.length) { host.replaceChildren(top, el("p", "rfn-note", "아직 자료가 없어요.")); return; }
     const parts = [top];
     const span = `${ym(monthKey(4))}~${ym(monthKey(2))}`;
+    if (tab === "sale" && kind === "apt" && globalThis.RERECENT?.box) { const x = el("div", "rfn-ext"); parts.push(x); RERECENT.box(x, T, { area, span, level: r => total(rows, r)?.v }); }   // ⚡ 최근 4주(re-recent.js)
     // 큰 숫자
     const big = el("div", "rfn-big");
     for (const [pre, nm] of [["11", "서울"], ["41", "경기"]]) {
