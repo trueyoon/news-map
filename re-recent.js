@@ -1,5 +1,5 @@
 // ⚡ 최근 4주 집값(잠정) (2026-12-17 사용자 "서울 집값 기준이 늘 3개월 전 — 더 빨리 볼 수 없나" → "만들어 줘")
-// - re-impact.js 가 re-search.js 앞에 불러옴(real-estate.html 수정 없음). 📋 요약·🏠 매매 탭 맨 위 칸 + 🔎 검색 탭 시·구 보고서 한 칸이 씀(RERECENT.box / RERECENT.mini)
+// - re-impact.js 가 re-search.js 앞에 불러옴(real-estate.html 수정 없음). 📋 요약·🏠 매매 탭 맨 위 칸 + 🔎 검색 탭 시·구 보고서·📈 통계 탭 한 칸이 씀(RERECENT.box / RERECENT.mini)
 // - 자료: re_recent_index(서버가 매일 05:50 계산, SQL real-estate/sql/re_recent.sql) — 같은 단지·같은 크기의 기준 값(112~300일 전 중간값)보다 몇 % 비싸게 팔렸나, 최근 13주
 // - 신고는 계약 뒤 30일 안에만 하면 돼서 최근 4주는 절반쯤만 모인 값 → ① "한 달 전보다"는 한 달 전에도 그때까지 신고된 것만으로 낸 값(pct_first)과 견줌(같은 조건끼리)
 //   ② "3달 전보다"·그래프 끝은 늦은 신고가 들어오며 보통 바뀌던 만큼(지난 4~9주 전 창의 나중 값 − 처음 값 평균, 서울·경기 것)을 미리 뺌 ③ 흔들림 폭 안이면 "거의 제자리"
@@ -101,29 +101,48 @@
     }
     host.append(s);
   }
-  /** 🔎 검색 탭 시·구 보고서의 한 칸(아파트) */
-  async function mini(host, code, T) {
+  /** 시·구 한 칸(아파트) — 🔎 검색 탭 보고서·📈 통계 탭. whole: 서울·경기 전체 값을 옆에(구 거래가 적을 때도 흐름이 보이게), alive(): 기다리는 사이 다른 곳을 골랐으면 안 그림 */
+  async function mini(host, code, { whole = false, alive = null } = {}) {
     const m = await load();
-    if (!m) return;
+    if (!m || (alive && !alive())) return;
     const c = calc(m, code), s = el("div", "rfn-sec rc-box"), h = el("div", "rfn-h", `⚡ ${SGG[code]?.name || ""} 아파트 최근 4주`);
     h.append(el("small", null, ` ${c.end ? `${md(c.end)}까지 계약 · ` : ""}잠정`)); s.append(h);
     if (c.few) s.append(el("p", "rfn-note", `최근 4주에 견줄 수 있는 거래가 ${c.n}건뿐이라 계산하지 않았어요(${MIN}건 이상일 때만).`));
-    else {
+    const wc = whole ? calc(m, code.slice(0, 2)) : null;
+    const wk = wc && !wc.few ? kpi(`${NM[code.slice(0, 2)]} 전체 · 한 달 전보다`, pc(wc.month), `${wc.say(wc.month)} · 3달 전보다 ${pc(wc.three)}`, wc.cls(wc.month)) : null;
+    if (c.few && wk) { const g = el("div", "rfn-big sr-big"); g.append(wk); s.append(g); }
+    if (!c.few) {
       const g = el("div", "rfn-big sr-big");
       g.append(kpi("한 달 전보다", pc(c.month), `${c.say(c.month)} · 견준 거래 ${c.n}건`, c.cls(c.month)), kpi("3달 전보다", pc(c.three), c.say(c.three), c.cls(c.three)));
+      if (wk) g.append(wk);
       s.append(g);
       if (c.pts.length >= 8) s.append(chart([{ region: code, c }]));
-      s.append(el("p", "rfn-note", `같은 단지·같은 크기끼리 견준 값이에요. 신고가 더 들어오면 바뀔 수 있어요.${c.thin ? " 거래가 적어 크게 흔들릴 수 있어요(2% 안은 제자리로 봄)." : ""}`));
+      s.append(el("p", "rfn-note", `같은 단지·같은 크기끼리 견준 값이에요. ${whole ? "위의 큰 숫자는 그달에 팔린 집들의 중간값이라, 어떤 집이 팔렸는지에 따라 이 칸과 방향이 다를 수 있어요. " : ""}신고가 더 들어오면 바뀔 수 있어요.${c.thin ? " 거래가 적어 크게 흔들릴 수 있어요(2% 안은 제자리로 봄)." : ""}`));
     }
     host.append(s);
   }
   globalThis.RERECENT = { load, calc, box, mini };
+  // 📈 통계 탭(2026-12-17 사용자 "통계 탭에도"): 큰 숫자(신고 다 모인 달 기준) 바로 아래에 고른 시·구의 최근 4주. loadStats 를 감쌈(real-estate.html 수정 없음)
+  if (typeof loadStats === "function" && document.getElementById("tiles")) {
+    const base = loadStats, host = el("div"); host.id = "rcStats";
+    document.getElementById("tiles").after(host);
+    let seq = 0;
+    const draw = () => {
+      const my = ++seq; host.replaceChildren();
+      if (sKind === "apt") return mini(host, sSgg, { whole: true, alive: () => my === seq }).catch(e => console.warn("re-recent", e));
+      return load().then(m => { if (m && my === seq) host.append(el("p", "rfn-note", "⚡ 최근 4주 값은 아파트만 있어요(빌라·오피스텔은 같은 건물 거래가 적어 견주기 어려워요).")); });
+    };
+    loadStats = function (...a) { draw(); return base.apply(this, a); };
+    if (statsKey) draw();                              // 이 파일보다 통계 탭이 먼저 열려 있었으면 지금 그림
+  }
   const css = document.createElement("style");
   css.textContent = `
 .rc-box { border-left: 3px solid #f97316; padding-left: 10px; }
 .rc-svg { width: 100%; height: auto; display: block; } .rc-ax { fill: var(--muted); font-size: 10px; } .rc-nm { font-size: 12px; font-weight: 700; }
 .rc-grid { stroke: var(--line); stroke-width: .6; } .rc-zero { stroke: var(--muted); stroke-width: 1; }
 .rc-line { fill: none; stroke-width: 2.2; stroke-linejoin: round; } .rc-dash { stroke-dasharray: 4 4; }
+#rcStats:empty { display: none; } #rcStats .rc-box { border: 1px solid var(--line); border-left: 3px solid #f97316; border-radius: 10px; padding: 10px 12px; gap: 8px; }
+#rcStats .rc-svg { max-width: 760px; }
 .rc-more summary { cursor: pointer; font-size: 12.5px; padding: 4px 0; }`;
   document.head.append(css);
 })();

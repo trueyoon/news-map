@@ -391,6 +391,7 @@
 .rfn-chip.up { color: var(--up, #ef4444); } .rfn-chip.down { color: var(--down, #3b82f6); }
 .rfn-link { justify-self: start; font: inherit; font-size: 12.5px; font-weight: 700; background: none; border: 0; padding: 0; color: var(--accent, #6366f1); cursor: pointer; }
 .rfn-foot { border-top: 1px solid var(--line); padding-top: 6px; }
-@media (max-width: 700px) { .rfront { top: 6px; left: 6px; width: calc(100% - 12px); max-height: calc(100% - 12px); padding: 8px 10px; } .rfn-kpi b { font-size: 20px; } .rfn-auto { display: none; } }`;
+@media (max-width: 700px) { .rfront { top: 6px; left: 6px; width: calc(100% - 12px); max-height: calc(100% - 12px); padding: 8px 10px; } .rfn-kpi b { font-size: 20px; } .rfn-auto { display: none; }
+  header { flex-wrap: wrap; gap: 6px; } header a, header button { padding: 5px 9px; font-size: 13px; } }   /* 휴대폰: 단추가 늘어 한 줄을 넘으면 페이지 전체가 작아졌음(2026-12-17) */`;
   document.head.append(css);
 })();
