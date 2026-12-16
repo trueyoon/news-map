@@ -12,36 +12,46 @@
     ko: { btn: "🔮 예측", head: "AI 예측 (참고용)", none: "아직 AI 예측이 없어요. 매일 아침 7시 반쯤 만들어져요.", loading: "불러오는 중…", close: "닫기",
       hz: { "1d": "내일(다음 거래일)", "3d": "3일 뒤", "1w": "1주 뒤", "1m": "1달 뒤" }, g: { price: "시세", etf: "뉴스 주제 ETF", re: "부동산 (3개월 뒤 달)" },
       pend: d => `기준: ${d} 종가(공식 값이 들어오면 채점)`, typ: (h, v) => `(${h} 보통 움직임 ${v})`,
-      focus: "🎯 주목할 예측", focusHow: "확률 58% 이상이고 과거 비슷한 상황이 10번 이상 있었던 것만 — 근거가 또렷한 것.",
-      noFocus: "🎯 오늘은 근거가 또렷한 예측이 없어요(모두 반반에 가까움). 이런 날은 방향을 단정하지 않는 게 맞아요.",
-      hold: n => `😐 판단 보류 — 거의 반반 (${n}개, 눌러서 보기)`, med: "중간값", clamped: "AI 확률을 과거 통계 쪽으로 당김",
+      focus: "🎯 또렷한 예측", focusHow: "지난 시험에서 이 정도로 뚜렷했던 날은 100번 중 65번 이상 맞았던 것만 모았어요.",
+      proof: (p, n) => `지난 시험: 이 정도로 뚜렷한 날 100번 중 ${p}번꼴로 맞음`, small: " (시험 횟수 적음)", rng: v => `80% 범위 ${v}`, rngV: (a, b) => `${a} ~ ${b}`, unk: "🤷 방향은 모르겠음",
+      why: "주식·지수는 밤사이 미국 시장을 보고 정해요. 한국 장이 열리기 전(아침 7시 반~9시)에 보는 게 가장 좋아요. 다만 아침 시작 가격에 이미 반영될 때가 많아서, 맞아도 그만큼 수익이 난다는 뜻은 아니에요.",
+      noFocus: "🎯 오늘 이 기간엔 아주 또렷한 예측이 없어요. 이런 날은 방향보다 범위를 보는 게 나아요.",
+      hold: n => `🤷 방향은 모르겠음 — 움직일 범위만 (${n}개)`, med: "중간값", clamped: "AI 확률을 과거 통계 쪽으로 당김",
       basis: (y, s, h, n, up, p) => `과거 ${Math.round(y)}년, ${s} ${h}: ${n}번 중 ${up}번 상승(${p}%)`,
-      how: "읽는 법: \"상승 확률 55%\" = 기간 뒤 값이 지금보다 높을 가능성이 100번 중 55번꼴이라는 뜻(0.5배 오른다는 뜻 아님). \"예상 +1.2%\" = AI가 본 기간 뒤 변화율. 50%에 가까울수록 AI도 잘 모른다는 뜻.",
-      score: (h, n, k, p) => `${h} 예측 성적: ${n}번 채점 중 ${k}번 맞음(${p}%) · 동전 던지기 50%`, noScore: "아직 채점된 예측이 없어요 — 매일 밤 9시 반에 채점돼요(내일 예측은 다음 거래일 공식 값이 들어온 뒤, 1주 예측은 5거래일 뒤부터).",
+      how: "읽는 법: \"상승 확률 65%\" = 비슷한 날 100번 중 65번꼴로 올랐다는 뜻(0.65배 오른다는 뜻 아님). \"80% 범위 ±4%\" = 10번 중 8번은 이 안에서 움직인다는 뜻. 근거가 약하면 억지로 맞히지 않고 \"모르겠음\"이라고 해요.",
+      score: (h, n, k, p) => `${h} 성적(새 방식): 방향을 말한 ${n}번 중 ${k}번 맞음(${p}%) · 동전 던지기 50%`,
+      noScore: "새 방식(12월 17일부터)은 아직 채점 전이에요. 지난 60일로 시험했을 때 내일 예측은 64% 맞았어요(동전 던지기 50%). 매일 밤 9시 반에 채점돼요.",
+      noDir: "1주·1달 뒤 방향은 시험해 보니 동전 던지기와 다르지 않아서 말하지 않아요. 움직일 범위만 보여 드려요.",
       mine: (n, k) => `이 상품 지난 성적 ${k}/${n}`, flip: "이러면 틀려요", base: v => `예측할 때 값 ${v}`, watch: "다음에 볼 것",
-      note: "AI(Claude)가 이 사이트의 기록 숫자만으로 낸 예측이에요. 확률은 AI 스스로 매긴 것이고, 채점 기록이 쌓이기 전엔 믿을 만한지 몰라요. 상승·하락 = 기간 뒤 값이 예측할 때 값보다 높을지·낮을지, 확률이 50%에 가까울수록 AI도 잘 모른다는 뜻. 사라·팔라는 뜻이 아니에요.",
+      note: "방향과 확률은 과거 10년으로 시험한 계산식이 정하고, AI(Claude)는 이유만 풀어 써요. 틀릴 수 있고, 사라·팔라는 뜻이 아니에요.",
       old: d => `${d}일 전 예측` },
     en: { btn: "🔮 Forecast", head: "AI forecast (for reference)", none: "No AI forecast yet. It is made every morning around 7:25 KST.", loading: "Loading…", close: "Close",
       hz: { "1d": "Next day", "3d": "3 days", "1w": "1 week", "1m": "1 month" }, g: { price: "Prices", etf: "News-theme ETFs", re: "Real estate (month 3 months later)" },
       pend: d => `baseline: ${d} close (graded once the official value arrives)`, typ: (h, v) => `(usual ${h} move ${v})`,
-      focus: "🎯 Forecasts worth noting", focusHow: "Only those at 58%+ with at least 10 similar past situations.",
+      focus: "🎯 Clearest forecasts", focusHow: "Only those at a level that was right 65+ times out of 100 in past tests.",
+      proof: (p, n) => `past test: right about ${p} of 100 at this level`, small: " (small sample)", rng: v => `80% range ${v}`, rngV: (a, b) => `${a} – ${b}`, unk: "🤷 no clear direction",
+      why: "Stocks and indexes are judged from the overnight US market. Much of it may already be in the opening price, so being right does not mean a profit.",
       noFocus: "🎯 No forecast with clear evidence today (all near 50/50).",
-      hold: n => `😐 On hold — near 50/50 (${n}, tap to show)`, med: "median", clamped: "AI probability pulled toward the base rate",
+      hold: n => `🤷 No clear direction — range only (${n})`, med: "median", clamped: "AI probability pulled toward the base rate",
       basis: (y, s, h, n, up, p) => `past ${Math.round(y)} yrs, ${s} (${h}): up ${up} of ${n} (${p}%)`,
       how: "How to read: \"up, 55% likely\" = 55 in 100 chance the value ends higher than now (not +55%). \"exp. +1.2%\" = the AI's expected change. Near 50% means the AI is unsure.",
-      score: (h, n, k, p) => `${h} record: ${k} of ${n} graded right (${p}%) · coin flip 50%`, noScore: "No forecast graded yet — 1-week forecasts are graded nightly from 5 trading days on.",
+      score: (h, n, k, p) => `${h} record: ${k} of ${n} graded right (${p}%) · coin flip 50%`, noScore: "The new method (from Dec 17) is not graded yet. In a 60-day test its next-day calls were right 64% of the time.",
+      noDir: "In tests, 1-week and 1-month direction was no better than a coin flip, so only the range is shown.",
       mine: (n, k) => `this item so far ${k}/${n}`, flip: "Wrong if", base: v => `value at forecast ${v}`, watch: "Check next",
       note: "Forecast by AI (Claude) using only this site's recorded numbers (text in Korean). Probabilities are the AI's own; until graded records pile up, reliability is unknown. Up/down = whether the value will be higher/lower than at forecast time; near 50% means the AI is unsure. Not a recommendation.",
       old: d => `${d} day(s) old` },
     ja: { btn: "🔮 予測", head: "AI予測（参考）", none: "AI予測はまだありません。毎朝7時半ごろ作られます。", loading: "読み込み中…", close: "閉じる",
       hz: { "1d": "翌営業日", "3d": "3営業日後", "1w": "1週後", "1m": "1か月後" }, g: { price: "相場", etf: "ニューステーマETF", re: "不動産（3か月後の月）" },
       pend: d => `基準：${d}の終値（公式値が入ったら採点）`, typ: (h, v) => `（${h}の普段の動き ${v}）`,
-      focus: "🎯 注目の予測", focusHow: "確率58%以上かつ過去の似た状況が10回以上あるものだけ。",
+      focus: "🎯 はっきりした予測", focusHow: "過去の試験で100回中65回以上当たった水準のものだけ。",
+      proof: (p, n) => `過去の試験：この水準で100回中約${p}回的中`, small: "（標本少なめ）", rng: v => `80%範囲 ${v}`, rngV: (a, b) => `${a} ～ ${b}`, unk: "🤷 方向は不明",
+      why: "株・指数は夜間の米国市場を見て決めます。朝の始値に既に織り込まれていることが多く、的中＝利益ではありません。",
       noFocus: "🎯 今日は根拠のはっきりした予測がありません（すべて五分五分に近い）。",
-      hold: n => `😐 判断保留 — ほぼ五分五分（${n}件、押して表示）`, med: "中央値", clamped: "AIの確率を過去統計側に寄せた",
+      hold: n => `🤷 方向は不明 — 範囲のみ（${n}件）`, med: "中央値", clamped: "AIの確率を過去統計側に寄せた",
       basis: (y, s, h, n, up, p) => `過去${Math.round(y)}年、${s}（${h}）：${n}回中${up}回上昇（${p}%）`,
       how: "読み方：「上昇 確率55%」＝期間後の値が今より高い可能性が100回中55回ほど（55%上がるという意味ではない）。「予想 +1.2%」＝AIが見た変化率。50%に近いほどAIも分からないという意味。",
-      score: (h, n, k, p) => `${h}の成績：採点${n}回中${k}回的中（${p}%）・コイン投げ50%`, noScore: "採点済みの予測はまだありません。1週予測は5営業日後から毎晩採点されます。",
+      score: (h, n, k, p) => `${h}の成績：採点${n}回中${k}回的中（${p}%）・コイン投げ50%`, noScore: "新方式（12月17日から）はまだ採点前です。60日分の試験では翌日予測の的中率は64%でした。",
+      noDir: "1週・1か月後の方向は試験でコイン投げと変わらなかったため、範囲だけを示します。",
       mine: (n, k) => `この商品の成績 ${k}/${n}`, flip: "外れる条件", base: v => `予測時の値 ${v}`, watch: "次に見ること",
       note: "AI（Claude）が当サイトの記録の数字だけで出した予測です（韓国語）。確率はAI自身の見立てで、採点記録が貯まるまで信頼性は不明です。上昇・下落＝期間後の値が予測時より高いか低いか。50%に近いほどAIも分からないという意味。売買の勧めではありません。",
       old: d => `${d}日前の予測` },
@@ -61,13 +71,13 @@
     (document.getElementById("app") || document.body).append(pop);
   })();
 
-  // 성적표(1시간마다)
-  let score = null, scoreAt = 0;
+  // 성적(새 방식, 방향을 말한 것만 — fc-rules.js): 기간 전체 + 상품마다
+  let score = null;
   async function loadScore() {
-    if (score && Date.now() - scoreAt < H) return score;
     try {
-      const { data, error } = await db.from("ai_forecast_score").select("horizon,kind,pid,n,hits,hit_pct,avg_prob");
-      if (!error) { score = data || []; scoreAt = Date.now(); }
+      const rows = (await FCR.load()).rows.filter(r => FCR.isNew(r) && (r.outcome === 0 || r.outcome === 1)), m = new Map();
+      for (const r of rows) for (const k of [`${r.horizon}|`, `${r.horizon}|${r.pid}`]) { const x = m.get(k) || { n: 0, hits: 0 }; x.n++; x.hits += r.outcome; m.set(k, x); }
+      score = m;
     } catch { /* 다음에 */ }
     return score;
   }
@@ -83,22 +93,28 @@
     c.dataset.pid = f.pid;
     const top = c.appendChild(el("div", "fc-top"));
     top.append(el("b", null, f.name || f.pid));
-    top.append(el("span", `fc-call fc-${f.call}`, `${A.tx("call")[f.call]} ${A.tx("prob")(f.prob)}`));   // 상승 빨강 · 하락 파랑
+    top.append(f.hold ? el("span", "fc-call fc-unk", tx("unk")) : el("span", `fc-call fc-${f.call}`, `${A.tx("call")[f.call]} ${A.tx("prob")(f.prob)}`));   // 상승 빨강 · 하락 파랑
     const e = A.expText(f);                              // 예상 변화율 + 그 기간 보통 움직임 크기(판 4부터)
-    if (e || f.typical != null) {
+    if (f.proof?.hit) c.append(el("p", "fc-basis", `🧪 ${tx("proof")(f.proof.hit, f.proof.n)}${f.proof.small ? tx("small") : ""}`));
+    if (f.range == null && (e || f.typical != null)) {
       const ex = c.appendChild(el("div", "fc-exp"));
       if (e) ex.append(el("b", `fc-${f.call}`, A.tx("exp")(e)));
       if (f.typical != null) ex.append(el("span", null, ` ${tx("typ")(tx("hz")[f.horizon] || "", `±${f.typical}${f.unit || "%"}`)}`));
     }
     const fact = [...n.factMap.values()].find(x => x.pid === f.pid);
     const baseV = fact ? (fact.value ?? fact.etf_close ?? fact.median_price_per_m2_manwon) : null;
+    if (f.range != null) {                               // 80% 범위: ±% + 값으로
+      const ex = c.appendChild(el("div", "fc-exp fc-rng")), v = FCR.rangeOf(baseV, f.range, f.unit), pf = x => (f.unit === "%p" ? `${Number(x).toFixed(2)}%` : fmt(x));
+      ex.append(el("b", null, `📏 ${tx("rng")(FCR.rangeTxt(f.range, f.unit))}`));
+      if (v) ex.append(el("span", null, ` ${tx("rngV")(pf(v[0]), pf(v[1]))}`));
+    }
     const meta = [];
     // 오늘 장 소식(M)이 있으면 코스피·국내 ETF 는 오늘 종가가 기준(서버 forecastRows 와 같게)
     const mAt = [...n.factMap.values()].filter(x => x.id?.startsWith("M") && x.at).map(x => Date.parse(x.at)).sort((a, b) => b - a)[0];
     const pendDay = mAt ? kstDay(mAt) : null, baseDay = fact?.as_of || fact?.etf_close_day;
     if ((f.pid === "KOSPI" || f.pid.startsWith("etf:")) && pendDay && baseDay && pendDay > baseDay) meta.push(tx("pend")(pendDay.slice(5).replace("-", "/")));
     else if (baseV != null) meta.push(tx("base")(`${fmt(baseV)}${f.pid.startsWith("re:") ? "만원/㎡" : ""}`));
-    const mine = (score || []).find(s => s.pid === f.pid && s.horizon === f.horizon);
+    const mine = score?.get(`${f.horizon}|${f.pid}`);
     if (mine?.n) meta.push(tx("mine")(mine.n, mine.hits));
     if (meta.length) c.append(el("div", "fc-meta", meta.join(" · ")));
     if (f.basis) {                                       // 과거 통계 근거(판 5부터): "과거 10년, 하루 큰 급락 뒤 1주: 23번 중 15번 상승(65%), 중간값 +2.1%"
@@ -132,8 +148,9 @@
     const N = n.note || {};
     if (N.headline) parts.push(el("p", "fc-headline", N.headline));
     // 성적표
-    const sAll = (score || []).find(s => s.kind === "all" && !s.pid && s.horizon === hz);
-    parts.push(el("p", "fc-score", sAll?.n ? tx("score")(tx("hz")[hz], sAll.n, sAll.hits, sAll.hit_pct) : tx("noScore")));
+    const sAll = score?.get(`${hz}|`), noDir = hz === "1w" || hz === "1m";
+    parts.push(el("p", "fc-score", noDir ? tx("noDir") : sAll?.n ? tx("score")(tx("hz")[hz], sAll.n, sAll.hits, Math.round(sAll.hits / sAll.n * 100)) : tx("noScore")));
+    if (!noDir && tx("why")) parts.push(el("p", "fc-how", tx("why")));
     parts.push(el("p", "fc-how", tx("how")));
     // [1주 | 1달]
     const seg = el("div", "fc-seg");
@@ -151,7 +168,7 @@
     parts.push(seg);
     // 상품 카드(2026-11-21 사용자 "50%대는 의미 없음"): 🎯 주목할 예측(확률 58% 이상 + 과거 비슷한 상황 10번 이상) → 시세/ETF/부동산 → 😐 판단 보류(55% 미만, 접어 둠)
     const list = (N.forecasts || []).filter(f => f.horizon === hz || f.horizon === "3m");
-    const strong = f => f.prob >= 58 && (!f.basis || f.basis.n >= 10), hold = f => f.prob < 55 && !strong(f);
+    const hold = f => f.hold ?? f.prob < 55, strong = f => !hold(f) && f.prob >= 65;
     const focus = list.filter(strong).sort((a, b) => b.prob - a.prob);
     if (focus.length) {
       const sec = el("section", "br-sec fc-focus");
@@ -159,7 +176,7 @@
       const grid = sec.appendChild(el("div", "fc-grid"));
       for (const f of focus) grid.append(cardOf(n, f));
       parts.push(sec);
-    } else parts.push(el("p", "fc-how fc-nofocus", tx("noFocus")));
+    } else if (!noDir) parts.push(el("p", "fc-how fc-nofocus", tx("noFocus")));
     for (const k of ["price", "etf", "re"]) {
       const fs = list.filter(f => kindOf(f.pid) === k && !strong(f) && !hold(f));
       if (!fs.length) continue;
@@ -171,7 +188,7 @@
     }
     const held = list.filter(hold);
     if (held.length) {
-      const det = el("details", "br-sec fc-hold");
+      const det = el("details", "br-sec fc-hold"); det.open = noDir || held.some(f => f.pid === focusPid);
       det.append(el("summary", null, tx("hold")(held.length)));
       const grid = det.appendChild(el("div", "fc-grid"));
       for (const f of held) grid.append(cardOf(n, f));
@@ -238,7 +255,7 @@
 .fc-basis { margin: 0; font-size: 12px; font-weight: 600; }
 .fc-focus h4 { color: #f59e0b; }
 .fc-hold > summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 4px 0; }
-.fc-hold .fc-card { opacity: .8; }
+.fc-unk { color: var(--muted); } .fc-rng b { font-size: 12.5px; color: var(--text); }
 .fc-how { margin: 0 0 6px; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
 .fc-meta { font-size: 11px; color: var(--muted); }
 .fc-reason, .fc-flip, .fc-note { margin: 0; }

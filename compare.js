@@ -375,7 +375,7 @@
         from: s.from, to: s.to, first: s.first, last: s.last, ret: Math.round(s.ret * (it.rate ? 100 : 10)) / (it.rate ? 100 : 10), ret_unit: it.rate ? "%p" : "%", ret_text: retTxt(s, it),
         value_text: `${fmtV(s.last, it)}${it.monthly ? ` (${ym(s.to)})` : ""}`, usual: s.usual != null ? Math.round(s.usual * 1000) / 1000 : null, mdd: s.mdd != null ? Math.round(s.mdd * 10) / 10 : null, pos: s.pos, live: s.live,
         news_n: nws.length, headlines: nws.slice(0, 4).map(n => ({ t: n.tr || n.title, s: n.source_name })),
-        ai: byH ? Object.entries(byH).map(([h, f]) => ({ h, call: f.call, prob: f.prob, exp: f.exp_move })) : [] };
+        ai: byH ? Object.entries(byH).filter(([, f]) => !f.hold).map(([h, f]) => ({ h, call: f.call, prob: f.prob, exp: f.exp_move })) : [] };
     }).filter(Boolean);
     return { period: per, items, pairs: pairs.filter(p => p.c != null).map(p => ({ a: p.a, b: p.b, c: Math.round(p.c * 100) / 100, monthly: p.monthly })) };
   }

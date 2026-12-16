@@ -273,8 +273,12 @@
   ef.src = "etf-link.js";
   document.head.append(ef);
   // AI 해설(ai-brief.js, 2026-11-20) — "☀ 요약" 창 맨 위 "🤖 AI 해설 (참고용)" (서버가 매일 아침 만든 것을 읽기만)
+  // 셈 규칙(fc-rules.js, 2026-12-17) 먼저 — 동적 script 는 순서가 안 지켜져서 다 불러온 뒤 ai-brief.js·scorecard.js·cart.js·ai-verdict.js 를 이어서
+  const fr = document.createElement("script");
+  fr.src = "fc-rules.js"; fr.async = false;
+  document.head.append(fr);
   const ai = document.createElement("script");
-  ai.src = "ai-brief.js";
+  ai.src = "ai-brief.js"; ai.async = false;
   document.head.append(ai);
   // 코스피·코스닥 오늘 장 소식(market-news.js, 2026-11-20) — 공식 지수가 하루 늦게 올라와서, 속보 제목으로 "오늘 장 소식(잠정)"
   const mn = document.createElement("script");
@@ -302,19 +306,19 @@
   document.head.append(th);
   // 상품 비교 탭(compare.js, 2026-12-03) — 시세 품목·종목·ETF 를 골라 같은 그래프·표·같이 움직이는 정도로 비교
   const cp = document.createElement("script");
-  cp.src = "compare.js";
+  cp.src = "compare.js"; cp.async = false;
   document.head.append(cp);
   // AI 예측 성적표(scorecard.js, 2026-12-04) — 🔮 예측 옆 [🎯 성적]: 이 사이트 AI 예측이 실제로 얼마나 맞았는지
   const sc = document.createElement("script");
-  sc.src = "scorecard.js";
+  sc.src = "scorecard.js"; sc.async = false;
   document.head.append(sc);
   // 상품담기 및 비교 탭(cart.js, 2026-12-04) — 주식·ETF·시세·부동산을 담아 두고 골라서 비교 + AI 분석·예측(내일·3일·1주·1달)·채점 (옛 "내 자산" 탭을 바꿈)
   const my = document.createElement("script");
-  my.src = "cart.js";
+  my.src = "cart.js"; my.async = false;
   document.head.append(my);
   // AI 판단 결과 탭 맨 위 "AI 예측, 맞았을까?"(ai-verdict.js, 2026-12-05) — 1일·3일·1주·1달 전에 한 AI 예측이 맞았는지
   const av = document.createElement("script");
-  av.src = "ai-verdict.js";
+  av.src = "ai-verdict.js"; av.async = false;
   document.head.append(av);
   // 운영자에게만 "👥 회원" 단추(admin-link.js, 2026-12-06) — 가입 신청 승인·회원 정지는 admin.html
   const ad = document.createElement("script");

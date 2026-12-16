@@ -90,7 +90,7 @@
       lines.push(`이 기간 보통 움직임(±${(band * 2).toFixed(u === "%p" ? 2 : 1)}${u})의 약 ${Math.round(Math.abs(mv) / band / 2)}배나 되는 큰 움직임(${moveTxt(mv, r.unit)})이었어요 — 예측할 때 없던 큰 소식이 있었을 수 있어요.`);
     } else {
       tag = "방향 판단 빗나감";
-      lines.push(`실제로는 ${moveTxt(mv, r.unit)} ${mv > 0 ? "올랐는데" : "내렸는데"} AI 는 반대로 봤어요 — 근거로 삼은 소식·과거 통계가 이번 흐름과 달랐어요.`);
+      lines.push(`실제로는 ${moveTxt(mv, r.unit)} ${mv > 0 ? "올랐는데" : "내렸는데"} ${FCR.isNew(r) ? "예측은 반대였어요 — 밤사이 미국 시장과 다르게 한국 장이 움직인 날이에요." : "AI 는 반대로 봤어요 — 근거로 삼은 소식·과거 통계가 이번 흐름과 달랐어요."}`);
     }
     if (r.prob <= 53) lines.push(`AI 도 확신이 낮았던(${r.prob}%) 반반 예측이었어요.`);
     if (r.call === "down" && callStat && callStat.down.n >= 10 && callStat.down.k / callStat.down.n < 0.5)
@@ -123,9 +123,10 @@
       const out = a.map(r => ({ ...r, src: "ai", key: `ai|${r.pid}`, fid: `${r.day}|${r.slot}|${r.pid}|${r.horizon}`, coin: COIN.has(r.pid) }));
       const seen = new Set();   // 상품담기: 같은 날 같은 상품을 여러 번 분석했으면 가장 늦은 것 하나만
       for (const r of c) { const k = `${r.day}|${r.kind}|${r.code}|${r.horizon}`; if (seen.has(k)) continue; seen.add(k); out.push({ ...r, src: "cart", key: `cart|${r.kind}|${r.code}`, fid: String(r.id), coin: r.kind === "px" && COIN.has(r.code) }); }
-      for (const r of out) if (r.outcome != null && r.band != null && Number(r.band) > 0 && Math.abs(Number(r.move)) < Number(r.band)) { r.was = r.outcome; r.outcome = 2; }   // E: 작은 움직임 = 무승부
+      // 2026-12-17: 되풀이·이미 지난 날 빼고, 예전 방식 무승부(2)·새 방식 모르겠음(3) 표시 — fc-rules.js(성적표·예측 창과 같은 셈)
+      const dd = FCR.dedupe(out, r => r.key); dd.rows.forEach(FCR.mark); out.length = 0; out.push(...dd.rows);
       rows = out; at = Date.now();
-      const g = out.filter(isG), st = c => { const x = g.filter(r => r.call === c); return { n: x.length, k: x.filter(r => r.outcome === 1).length }; };
+      const g = out.filter(r => isG(r) && FCR.isNew(r)), st = c => { const x = g.filter(r => r.call === c); return { n: x.length, k: x.filter(r => r.outcome === 1).length }; };
       callStat = { up: st("up"), down: st("down") };
     } catch (e) { err = e; }
     loading = false; draw();
@@ -139,33 +140,41 @@
   // 확신 나누기(사용자 2026-12-05 "A + B 먼저" — A): 확률 58% 이상 = 주목 예측, 54% 이하 = 판단 보류(동전에 가까움), 따로 채점
   const CONF = [
     { c: "all", tab: "전체", hint: "모든 예측" },
-    { c: "sure", tab: "🎯 주목 예측", hint: "확률 58% 이상 — AI 가 꽤 자신 있던 것" },
-    { c: "hold", tab: "😐 판단 보류", hint: "확률 54% 이하 — AI 도 반반에 가깝게 본 것" },
+    { c: "sure", tab: "🎯 또렷한 예측", hint: "확률 65% 이상(예전 방식은 58% 이상)" },
+    { c: "hold", tab: "🤷 모르겠음", hint: "확률 54% 이하 — 방향을 말할 근거가 약했던 것" },
   ];
-  const confOf = r => (r.prob >= 58 ? "sure" : r.prob <= 54 ? "hold" : "mid");
+  const confOf = r => (r.prob >= (FCR.isNew(r) ? 65 : 58) ? "sure" : r.prob <= 54 ? "hold" : "mid");
   let conf = store.get("aiVdConf", "all"); if (!CONF.some(x => x.c === conf)) conf = "all";
   const pass = r => conf === "all" || confOf(r) === conf;
   const guarded = r => String(r.reason || "").startsWith("⚖️");
   const daySel = {};                                   // 기간마다 고른 날(이번 화면에서만)
   const open = new Set();                              // 펼친 줄
 
+  let era = null;                                      // 새 방식(12/17~) | 예전 방식 — 처음엔 새 방식 기록이 있으면 새 방식
   function draw() {
     box.replaceChildren();
+    const isEra = era ?? (rows?.some(FCR.isNew) ? "new" : "old"), R = rows && rows.filter(r => FCR.isNew(r) === (isEra === "new"));   // 두 방식 성적을 섞지 않음
     const head = el("div", "av-head");
     head.append(el("div", "av-title", "🧾 AI 예측, 맞았을까?"),
       el("p", null, "AI 가 그때 \"오를까, 내릴까\"라고 한 예측을 실제 값과 맞춰 봐요. 기간 뒤 값이 예측할 때보다 높으면 상승이 맞음, 낮으면 하락이 맞음이에요."));
+    const es = el("div", "av-conf");
+    for (const [e, t1, t2] of [["new", "새 방식", "12월 17일부터"], ["old", "예전 방식", "12월 16일까지"]]) {
+      const b = el("button", isEra === e ? "on" : null); b.type = "button"; b.setAttribute("aria-pressed", String(isEra === e));
+      b.append(el("b", null, t1), el("small", null, t2)); b.onclick = () => { era = e; draw(); }; es.append(b);
+    }
+    head.append(es);
     const tabs = el("div", "av-tabs"); tabs.setAttribute("role", "tablist");
     for (const x of HZ) {
-      const n = rows ? rows.filter(r => r.horizon === x.h && pass(r)) : [], g = n.filter(isG), k = g.filter(r => r.outcome === 1).length;
+      const n = R ? R.filter(r => r.horizon === x.h && pass(r)) : [], g = n.filter(isG), k = g.filter(r => r.outcome === 1).length;
       const b = el("button", hz === x.h ? "on" : null); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(hz === x.h));
-      b.append(el("b", null, x.tab), el("small", null, g.length ? `${k}/${g.length} 맞음` : n.some(isDone) ? "무승부뿐" : n.length ? "채점 전" : "기록 없음"));
+      b.append(el("b", null, x.tab), el("small", null, g.length ? `${k}/${g.length} 맞음` : n.some(isDone) ? "방향 예측 없음" : n.length ? "채점 전" : "기록 없음"));
       b.onclick = () => { hz = x.h; store.set("aiVdHz", hz); draw(); };
       tabs.append(b);
     }
     head.append(tabs);
     // 확신 나누기 줄: 지금 기간 안에서 묶음마다 맞은 수
     const seg = el("div", "av-conf"); seg.setAttribute("role", "tablist");
-    const inHz = rows ? rows.filter(r => r.horizon === hz) : [];
+    const inHz = R ? R.filter(r => r.horizon === hz) : [];
     for (const x of CONF) {
       const xs = inHz.filter(r => x.c === "all" || confOf(r) === x.c), g = xs.filter(isG), k = g.filter(r => r.outcome === 1).length;
       const b = el("button", `${conf === x.c ? "on " : ""}c-${x.c}`); b.type = "button"; b.title = x.hint; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(conf === x.c));
@@ -175,19 +184,19 @@
     }
     head.append(seg);
     if (conf !== "all") head.append(el("small", "av-muted", conf === "sure"
-      ? "🎯 AI 가 확률 58% 이상으로 말한 예측만 모았어요. 이런 날이 드물어도, 맞는 비율이 높으면 쓸 만한 신호예요."
-      : "😐 AI 가 54% 이하로 말한 예측이에요 — 'AI 도 잘 모르겠다'는 뜻이라 맞고 틀림이 동전에 가까워도 이상하지 않아요. 참고만 하세요. (55~57% 는 '전체'에서만 보여요)"));
+      ? "🎯 확률이 높았던 예측만 모았어요(새 방식 65% 이상, 예전 방식 58% 이상). 이런 날이 드물어도, 맞는 비율이 높으면 쓸 만한 신호예요."
+      : "🤷 방향을 말할 근거가 약했던 것이에요. 12월 17일 새 방식부터는 맞음·틀림에 세지 않고, 80% 범위 안에 들었는지만 봐요."));
     box.append(head);
     if (err) { box.append(el("p", "av-err", `불러오지 못했어요: ${err.message || err}`)); return; }
     if (!rows) { box.append(el("p", "av-muted", loading ? "불러오는 중…" : "")); return; }
-    const X = HZ.find(x => x.h === hz), mine = rows.filter(r => r.horizon === hz && pass(r));
+    const X = HZ.find(x => x.h === hz), mine = R.filter(r => r.horizon === hz && pass(r));
     if (!mine.length && conf !== "all" && inHz.length) {
-      const p = el("p", "av-empty", `'${X.what}' 예측 중 ${conf === "sure" ? "확률 58% 이상인 주목 예측" : "54% 이하인 판단 보류 예측"}은 아직 없어요. `);
+      const p = el("p", "av-empty", `'${X.what}' 예측 중 ${conf === "sure" ? "또렷한 예측" : "모르겠음"}은 아직 없어요. `);
       const b = el("button", "av-link", "전체 보기"); b.type = "button"; b.onclick = () => { conf = "all"; store.set("aiVdConf", conf); draw(); };
       p.append(b); box.append(p); return;
     }
     if (!mine.length) {
-      box.append(el("p", "av-empty", hz === "3d" ? "아직 '3일 뒤' 예측이 없어요. 사이트 AI 는 12월 6일 아침부터 3일 뒤도 예측하고, 🛒 상품담기에서 AI 분석을 누르면 바로 생겨요." : `아직 '${X.what}' 예측이 없어요.`));
+      box.append(el("p", "av-empty", hz === "3d" ? "아직 '3일 뒤' 예측이 없어요. 사이트 AI 는 12월 6일 아침부터 3일 뒤도 예측하고, 🛒 상품담기에서 AI 분석을 누르면 바로 생겨요." : isEra === "new" ? `아직 새 방식의 '${X.what}' 예측이 없어요. 12월 17일 아침 7시 반부터 쌓여요.` : `아직 '${X.what}' 예측이 없어요.`));
       return;
     }
     // 날짜 칩
@@ -199,25 +208,28 @@
     chips.append(el("small", "av-muted", "예측한 날"));
     for (const d of days.slice(0, 14)) {
       const s = stat(d), b = el("button", `${d === day ? "on " : ""}${s.g ? (s.k / s.g >= 0.5 ? "good" : "bad") : "wait"}`); b.type = "button";
-      b.append(el("b", null, mdw(d)), el("small", null, s.g ? `${s.k}/${s.g}${s.done < s.n ? ` +${s.n - s.done}⏳` : ""}` : s.done ? "무승부뿐" : "⏳ 채점 전"));
+      b.append(el("b", null, mdw(d)), el("small", null, s.g ? `${s.k}/${s.g}${s.done < s.n ? ` +${s.n - s.done}⏳` : ""}` : s.done ? "방향 없음" : "⏳ 채점 전"));
       b.onclick = () => { daySel[hz] = d; draw(); };
       chips.append(b);
     }
     box.append(chips);
 
     // 고른 날 요약
-    const xs = mine.filter(r => r.day === day), g = xs.filter(isG), k = g.filter(r => r.outcome === 1).length, w = xs.filter(r => r.outcome == null).length, dr = xs.filter(r => r.outcome === 2).length;
+    const xs = mine.filter(r => r.day === day), g = xs.filter(isG), k = g.filter(r => r.outcome === 1).length, w = xs.filter(r => r.outcome == null).length, dr = xs.filter(r => r.outcome === 2).length, un = xs.filter(r => r.outcome === 3).length;
     const sum = el("div", "av-sum");
     const big = el("div", "av-big");
-    big.append(el("small", null, `${mdw(day)}에 한 '${X.what}' 예측${conf === "sure" ? " · 🎯 주목 예측만" : conf === "hold" ? " · 😐 판단 보류만" : ""}`),
-      el("b", null, g.length ? `${g.length}개 중 ${k}개 맞음` : dr ? `무승부 ${dr}개` : `${xs.length}개 — 아직 채점 전`),
-      el("span", g.length ? (k / g.length > 0.5 ? "av-good" : k / g.length < 0.5 ? "av-bad" : "av-muted") : "av-muted", g.length ? `맞은 비율 ${Math.round(k / g.length * 100)}%${dr ? ` · 무승부 ${dr}개는 빼고 셈` : ""}${w ? ` · ${w}개는 채점 기다리는 중` : ""}` : w ? `채점: ${dueTxt(xs.find(r => r.outcome == null))}` : "움직임이 작아 모두 무승부"));
+    big.append(el("small", null, `${mdw(day)}에 한 '${X.what}' 예측${conf === "sure" ? " · 🎯 또렷한 예측만" : conf === "hold" ? " · 🤷 모르겠음만" : ""}`),
+      el("b", null, g.length ? `${g.length}개 중 ${k}개 맞음` : dr ? `무승부 ${dr}개` : un && !w ? `모두 모르겠음 (${un}개)` : `${xs.length}개 — 아직 채점 전`),
+      el("span", g.length ? (k / g.length > 0.5 ? "av-good" : k / g.length < 0.5 ? "av-bad" : "av-muted") : "av-muted", g.length ? `맞은 비율 ${Math.round(k / g.length * 100)}%${dr ? ` · 무승부 ${dr}개는 빼고 셈` : ""}${un ? ` · 모르겠음 ${un}개는 빼고 셈` : ""}${w ? ` · ${w}개는 채점 기다리는 중` : ""}` : w ? `채점: ${dueTxt(xs.find(r => r.outcome == null))}` : un ? "방향을 말하지 않은 날이에요 — 범위 안에 들었는지만 봐요" : "움직임이 작아 모두 무승부"));
     sum.append(big);
     const bar = el("div", "av-bar");
-    for (const [n, c, t] of [[k, "hit", "맞음"], [g.length - k, "miss", "틀림"], [dr, "draw", "무승부"], [w, "wait", "채점 전"]]) if (n) { const s = el("span", c, `${t} ${n}`); s.style.flex = String(n); bar.append(s); }
+    for (const [n, c, t] of [[k, "hit", "맞음"], [g.length - k, "miss", "틀림"], [dr, "draw", "무승부"], [un, "draw", "모르겠음"], [w, "wait", "채점 전"]]) if (n) { const s = el("span", c, `${t} ${n}`); s.style.flex = String(n); bar.append(s); }
     sum.append(bar);
+    const inr = xs.filter(r => FCR.isNew(r) && r.inR != null);
+    if (inr.length) sum.append(el("small", "av-muted", `📏 80% 범위: ${inr.length}개 중 ${inr.filter(r => r.inR).length}개가 범위 안에서 끝났어요.`));
+    if (!FCR.isNew({ day })) sum.append(el("small", "av-muted", "ⓘ 예전 방식 예측이에요. 12월 5~16일은 '하락은 거르기' 규칙이 거의 모든 예측을 상승으로 바꿔서 많이 틀렸고, 12월 17일부터 그 규칙을 없앴어요."));
     const allG = mine.filter(isG), allK = allG.filter(r => r.outcome === 1).length, allD = mine.filter(r => r.outcome === 2).length;
-    sum.append(el("small", "av-muted", `동전 던지기라면 50%예요. 이 기간${conf === "sure" ? " 주목 예측" : conf === "hold" ? " 판단 보류 예측" : " 예측"} 전체(최근 50일): ${allG.length ? `${allG.length}번 중 ${allK}번 맞음 (${Math.round(allK / allG.length * 100)}%)${allD ? `, 무승부 ${allD}번은 빼고` : ""}` : "아직 채점된 것 없음"}. 무승부 = 실제 변화가 그 기간 보통 움직임의 절반도 안 돼 방향이 거의 우연으로 갈린 것.`));
+    sum.append(el("small", "av-muted", `동전 던지기라면 50%예요. 이 기간${conf === "sure" ? " 또렷한 예측" : conf === "hold" ? " 모르겠음" : " 예측"} 전체(${FCR.isNew({ day }) ? "새 방식, 12/17부터" : "예전 방식"}): ${allG.length ? `${allG.length}번 중 ${allK}번 맞음 (${Math.round(allK / allG.length * 100)}%)${allD ? `, 무승부 ${allD}번은 빼고` : ""}` : "아직 채점된 것 없음"}. 무승부 = 실제 변화가 그 기간 보통 움직임의 절반도 안 돼 방향이 거의 우연으로 갈린 것.`));
     // 이 기간(최근 50일) 틀린 이유 모아 보기
     const miss = allG.filter(r => r.outcome === 0);
     if (miss.length) {
@@ -225,9 +237,9 @@
       const why = el("div", "av-whysum");
       why.append(el("small", "av-muted", `틀린 ${miss.length}번의 첫 원인`));
       for (const [t, n] of [...cnt].sort((a, b) => b[1] - a[1])) why.append(el("span", `av-tag ${TAGC[t] || ""}`, `${t} ${n}`));
-      const up = allG.filter(r => r.call === "up"), dn = allG.filter(r => r.call === "down"), hi = allG.filter(r => r.prob >= 58);
+      const up = allG.filter(r => r.call === "up"), dn = allG.filter(r => r.call === "down"), hi = allG.filter(r => confOf(r) === "sure");
       const pc = xs => `${xs.filter(r => r.outcome === 1).length}/${xs.length}`;
-      why.append(el("small", "av-muted av-wide", `상승 예측 ${pc(up)} 맞음 · 하락 예측 ${pc(dn)} 맞음${hi.length ? ` · 확률 58% 이상만 ${pc(hi)} 맞음` : ""}`));
+      why.append(el("small", "av-muted av-wide", `상승 예측 ${pc(up)} 맞음 · 하락 예측 ${pc(dn)} 맞음${hi.length ? ` · 또렷한 예측만 ${pc(hi)} 맞음` : ""}`));
       sum.append(why);
     }
     box.append(sum);
@@ -237,7 +249,7 @@
     for (const [src, title] of groups) {
       const gx = xs.filter(r => r.src === src);
       if (!gx.length) continue;
-      const order = r => (r.outcome === 1 ? 0 : r.outcome === 0 ? 1 : r.outcome === 2 ? 2 : 3);
+      const order = r => (r.outcome === 1 ? 0 : r.outcome === 0 ? 1 : r.outcome === 2 ? 2 : r.outcome == null && !r.hold ? 3 : 4);
       gx.sort((a, b) => order(a) - order(b) || b.prob - a.prob);
       const sec = el("div", "av-sec");
       const gg = gx.filter(isG), gk = gg.filter(r => r.outcome === 1).length, gd = gx.filter(r => r.outcome === 2).length;
@@ -245,17 +257,17 @@
       for (const r of gx) sec.append(rowEl(r));
       box.append(sec);
     }
-    box.append(el("small", "av-muted", "읽는 법: \"▲ 상승 58%\" = AI 가 100번이면 58번꼴로 오른다고 본 것. 채점은 공식 종가 기준(주식·지수는 다음 영업일 오후에 들어와서 하루 늦게 채점될 수 있어요). 같은 날 여러 상품이 함께 움직이므로 하루 성적만으로 실력을 판단하긴 어려워요 — 위 '전체' 숫자와 🎯 성적표를 함께 보세요. 투자 권유가 아니에요."));
+    box.append(el("small", "av-muted", "읽는 법: \"▲ 상승 65%\" = 비슷한 날 100번이면 65번꼴로 올랐다는 뜻. 맞음이 곧 수익은 아니에요(아침 시작 가격에 이미 반영된 몫이 커요). 채점은 공식 종가 기준(주식·지수는 다음 영업일 오후에 들어와서 하루 늦게 채점될 수 있어요). 같은 날 여러 상품이 함께 움직이므로 하루 성적만으로 실력을 판단하긴 어려워요 — 위 '전체' 숫자와 🎯 성적표를 함께 보세요. 투자 권유가 아니에요."));
   }
   function rowEl(r) {
-    const id = `${r.key}|${r.day}|${r.horizon}`, st = r.outcome === 1 ? "hit" : r.outcome === 0 ? "miss" : r.outcome === 2 ? "draw" : "wait";
+    const id = `${r.key}|${r.day}|${r.horizon}`, st = r.outcome === 1 ? "hit" : r.outcome === 0 ? "miss" : r.outcome === 2 ? "draw" : r.outcome === 3 ? "unk" : "wait";
     const rv = r.outcome === 0 ? reviews.get(`${r.src}|${r.fid}`)?.review : null;
     const d = el("details", `av-row ${st}`); if (open.has(id)) d.open = true;
     d.ontoggle = () => { if (d.open) open.add(id); else open.delete(id); };
     const s = el("summary");
-    s.append(el("i", "av-ic", st === "hit" ? "✓" : st === "miss" ? "✗" : st === "draw" ? "＝" : "⏳"),
+    s.append(el("i", "av-ic", st === "hit" ? "✓" : st === "miss" ? "✗" : st === "draw" ? "＝" : st === "unk" ? "?" : "⏳"),
       el("b", "av-nm", r.name || r.pid || r.code),
-      el("span", `av-call ${r.call}`, `${r.call === "up" ? "▲ 상승" : "▼ 하락"} ${r.prob}%`));
+      r.hold ? el("span", "av-call", `🤷 모르겠음${FCR.range(r) ? ` · 범위 ${FCR.rangeTxt(FCR.range(r), r.unit)}` : ""}`) : el("span", `av-call ${r.call}`, `${r.call === "up" ? "▲ 상승" : "▼ 하락"} ${r.prob}%`));
     const v = el("span", "av-val");
     if (isDone(r)) v.append(el("small", null, `${fmtV(Number(r.base_value), r.unit)} → ${fmtV(Number(r.target_value), r.unit)} `), el("b", Number(r.move) > 0 ? "up" : Number(r.move) < 0 ? "down" : null, moveTxt(r.move, r.unit)));
     else v.append(el("small", null, `기준 ${r.base_value == null ? "그날 종가" : fmtV(Number(r.base_value), r.unit)} · ${dueTxt(r)}`));
@@ -263,6 +275,7 @@
     if (guarded(r)) s.append(el("span", "av-tag t-guard", "⚖️ 규칙으로 바꿈"));
     const cz = causeOf(r);
     if (cz) s.append(el("span", `av-tag ${TAGC[cz.tag] || ""}`, `원인: ${cz.tag}`));
+    if (FCR.isNew(r) && r.inR != null) s.append(el("span", "av-tag t-small", r.inR ? "📏 범위 안" : "📏 범위 밖"));
     if (st === "draw") s.append(el("span", "av-tag t-small", "무승부 · 작은 움직임"));
     if (rv?.actual) s.append(el("div", "av-rvline", `📰 ${rv.actual}`));
     d.append(s);
