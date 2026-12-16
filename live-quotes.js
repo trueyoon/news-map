@@ -77,6 +77,7 @@
         tile.dataset.lvOdl = dlt ? (dlt.textContent.match(/^[▲▼–]\s*[\d.,]+%?/) || [""])[0] : "";
       }
       const d = q.kind === "index" ? 2 : 0, v = line(q, d);
+      tile.dataset.lvDir = v.cls;                                                // 테두리 색: 오름 초록·내림 노랑(CSS)
       if (val.firstChild?.nodeType === 3) val.firstChild.textContent = fmt(q.price, d); else val.prepend(fmt(q.price, d));
       if (dlt) {
         dlt.className = `dlt ${v.cls}`;
@@ -98,6 +99,7 @@
         if (vEl) vEl.textContent = fmt(q.price, 2);
         let dEl = [...sb.children].find(x => /^(up|down|flat)$/.test(x.className));
         if (!dEl) dEl = sb.appendChild(el("span"));
+        sb.dataset.lvDir = v.cls;
         dEl.className = v.cls; dEl.textContent = `${v.cls === "down" ? "▼" : v.cls === "up" ? "▲" : "–"}${fmt(Math.abs(q.pct ?? 0), 2)}%`;
         const ti = tradeInfo(q._t), s = sb.appendChild(el("span", "lv-badge", ti.intra ? `📡 ${ti.hm}` : `📡 ${md(ti.day)}`));
         sb.title = s.title = `${tx("head")} · ${label(q)} · ${tx("src")} (${when(q._t)})`;
@@ -158,19 +160,23 @@
 
   const css = document.createElement("style");
   css.textContent = `
+/* 당일 시세 테두리·날짜 색 — 2026-12-17 사용자 요청: 전날보다 오르면 초록, 내리면 노랑, 그대로면 회색(밝은 화면 글씨는 진한 색). 숫자 색(오름 빨강·내림 파랑)은 그대로 */
+:root { --lv: #94a3b8; --lv-t: var(--muted); }
+[data-lv-dir="up"] { --lv: #22c55e; --lv-t: #4ade80; } [data-lv-dir="down"] { --lv: #facc15; --lv-t: #facc15; }
+html[data-theme="light"] [data-lv-dir="up"] { --lv: #16a34a; --lv-t: #15803d; } html[data-theme="light"] [data-lv-dir="down"] { --lv: #eab308; --lv-t: #a16207; }
 .lv-live { margin-top: 2px; font-size: 10.5px; line-height: 1.35; color: var(--muted); opacity: .85; }
-.lv-head { color: #16a34a; font-weight: 700; }
+.lv-head { color: var(--lv-t); font-weight: 700; }
 .lv-val { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .lv-row { margin-top: 3px; font-size: 11.5px; color: var(--muted); } .lv-row .lv-val { font-size: 12.5px; }
-.lv-badge { margin-left: 4px; font-size: 10.5px; font-weight: 700; color: #16a34a; }
-/* 2026-11-22 사용자 "전일 대비를 더 눈에 띄게": 당일 값으로 바꾼 카드 — 초록 테두리 + 전일 대비를 색 바탕의 큰 글씨로 */
-.tile[data-lv-at] { border-color: #22c55e; box-shadow: inset 3px 0 0 #22c55e; }
+.lv-badge { margin-left: 4px; font-size: 10.5px; font-weight: 700; color: var(--lv-t); }
+/* 2026-11-22 사용자 "전일 대비를 더 눈에 띄게": 당일 값으로 바꾼 카드 — 테두리 + 전일 대비를 색 바탕의 큰 글씨로 */
+.tile[data-lv-at] { border-color: var(--lv); box-shadow: inset 4px 0 0 var(--lv); }
 .tile[data-lv-at] .dlt { justify-self: start; margin: 2px 0; padding: 3px 10px; border-radius: 7px; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums;
   background: rgba(127,127,127,.12); }
 .tile[data-lv-at] .dlt.up { background: color-mix(in srgb, var(--up) 20%, transparent); }
 .tile[data-lv-at] .dlt.down { background: color-mix(in srgb, var(--down) 20%, transparent); }
-.tile .asof.lv-asof { color: #16a34a; font-weight: 700; }
-#mstrip button:has(.lv-badge) { border-color: #22c55e; }
+.tile .asof.lv-asof { color: var(--lv-t); font-weight: 700; }
+#mstrip button:has(.lv-badge) { border-color: var(--lv); }
 #mstrip button:has(.lv-badge) > .up, #mstrip button:has(.lv-badge) > .down { font-weight: 800; }`;
   document.head.append(css);
 })();
