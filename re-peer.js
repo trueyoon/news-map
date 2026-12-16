@@ -155,7 +155,7 @@
 
   const css = document.createElement("style");
   css.textContent = `
-.panel.rp { display: grid; gap: 6px; border: 1px solid var(--line); border-left: 4px solid #3b82f6; border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+.panel.rp { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; border: 1px solid var(--line); border-left: 4px solid #3b82f6; border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
 .rp-h { font-weight: 800; font-size: 15px; } .rp-sub { font-weight: 800; font-size: 13px; margin-top: 4px; }
 .rp-note { font-size: 11.5px; color: var(--muted); margin: 0; line-height: 1.5; }
 .rp-big { font-size: 13px; } .rp-big b { font-size: 17px; } .rp-big small { color: var(--muted); }
@@ -171,6 +171,7 @@
 .rp-r { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; white-space: nowrap; }
 .rp-tag { font-size: 11px; color: var(--muted); } .rp-tag.cheap { color: #22c55e; font-weight: 700; } .rp-tag.dear { color: #f59e0b; }
 .rp-add { font: inherit; font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; } .rp-add.on { border-color: #22c55e; color: #22c55e; }
-.rp-link { justify-self: start; font: inherit; font-size: 12px; font-weight: 700; background: none; border: 0; padding: 0; color: var(--accent, #6366f1); cursor: pointer; }`;
+.rp-link { justify-self: start; font: inherit; font-size: 12px; font-weight: 700; background: none; border: 0; padding: 0; color: var(--accent, #6366f1); cursor: pointer; }
+@media (max-width: 600px) { .rp-t th, .rp-t td { white-space: normal; word-break: keep-all; padding: 4px 3px; } }   /* 휴대폰 폭을 넘쳐 페이지가 작아지던 것(2026-12-17) */`;
   document.head.append(css);
 })();
