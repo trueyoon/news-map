@@ -167,6 +167,8 @@
     // ★ 관심 단지 새 소식(re-watch.js, 2026-11-25) — 맨 위
     if (globalThis.REWATCH?.front) { const x = el("div", "rfn-ext"); parts.push(x); REWATCH.front(x, { sec, close }); }
     const R = regions(D.ms);
+    // ⚡ 최근 4주 집값(re-recent.js, 2026-12-17) — 아래 큰 숫자는 신고 다 모인 3달이라 늦어서 먼저
+    if (globalThis.RERECENT?.box) { const x = el("div", "rfn-ext"); parts.push(x); RERECENT.box(x, { sec, regBtn }, { level: r => (r === "11" ? R?.seoul : R?.gg)?.ppy, span: R ? `${ymTxt(R.from)}~${ymTxt(R.to)}` : "" }); }
     // ① 한 줄 요약
     const hs = D.hs?.rows?.length ? D.hs : null;
     const hsTot = pre => { if (!hs) return null; let t = 0, h = 0; for (const r of hs.rows) if (r.sgg_cd.startsWith(pre)) { t += r.trades; h += r.highs; } return t ? { t, h, pct: h / t * 100 } : null; };
