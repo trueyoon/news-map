@@ -158,19 +158,21 @@
 
   const css = document.createElement("style");
   css.textContent = `
+/* 당일 시세 표시 색 — 2026-12-17 사용자 요청으로 초록 → 노랑(밝은 화면 글씨는 진한 금색) */
+:root { --lv: #facc15; --lv-t: #facc15; } html[data-theme="light"] { --lv: #eab308; --lv-t: #a16207; }
 .lv-live { margin-top: 2px; font-size: 10.5px; line-height: 1.35; color: var(--muted); opacity: .85; }
-.lv-head { color: #16a34a; font-weight: 700; }
+.lv-head { color: var(--lv-t); font-weight: 700; }
 .lv-val { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .lv-row { margin-top: 3px; font-size: 11.5px; color: var(--muted); } .lv-row .lv-val { font-size: 12.5px; }
-.lv-badge { margin-left: 4px; font-size: 10.5px; font-weight: 700; color: #16a34a; }
-/* 2026-11-22 사용자 "전일 대비를 더 눈에 띄게": 당일 값으로 바꾼 카드 — 초록 테두리 + 전일 대비를 색 바탕의 큰 글씨로 */
-.tile[data-lv-at] { border-color: #22c55e; box-shadow: inset 3px 0 0 #22c55e; }
+.lv-badge { margin-left: 4px; font-size: 10.5px; font-weight: 700; color: var(--lv-t); }
+/* 2026-11-22 사용자 "전일 대비를 더 눈에 띄게": 당일 값으로 바꾼 카드 — 노란 테두리 + 전일 대비를 색 바탕의 큰 글씨로 */
+.tile[data-lv-at] { border-color: var(--lv); box-shadow: inset 4px 0 0 var(--lv); }
 .tile[data-lv-at] .dlt { justify-self: start; margin: 2px 0; padding: 3px 10px; border-radius: 7px; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums;
   background: rgba(127,127,127,.12); }
 .tile[data-lv-at] .dlt.up { background: color-mix(in srgb, var(--up) 20%, transparent); }
 .tile[data-lv-at] .dlt.down { background: color-mix(in srgb, var(--down) 20%, transparent); }
-.tile .asof.lv-asof { color: #16a34a; font-weight: 700; }
-#mstrip button:has(.lv-badge) { border-color: #22c55e; }
+.tile .asof.lv-asof { color: var(--lv-t); font-weight: 700; }
+#mstrip button:has(.lv-badge) { border-color: var(--lv); }
 #mstrip button:has(.lv-badge) > .up, #mstrip button:has(.lv-badge) > .down { font-weight: 800; }`;
   document.head.append(css);
 })();
