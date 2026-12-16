@@ -5,6 +5,7 @@
 //      · 전세가율 높은(re_gap_places — 위험 쪽) · 갭 작은(re_gap_places — 전세 끼고 적은 돈, 같은 말이라 경고 함께)
 //      줄을 누르면 단지 상세, 줄 끝 ★(관심 단지 REWATCH)·🏠(집 비교 REHOMECMP) 담기
 //   ② 시·구 순위: 지도 색칠(RECOLOR.values)과 같은 계산 — 1년 가격 변화·거래 늘어남·신고가 비율·전세가율·갭·금리 내린 뒤 반응, 72곳 막대 + [🎨 지도에 칠하기]
+// - 2026-12-17 디자인 바꿈(사용자 요청): 순위 종류마다 색·큰 단추, 1~3위 메달 카드, 줄마다 1위 대비 막대. 비싼 순이면 줄마다 이유 꼬리표(re-why.js)
 // - 투자 권유가 아님(순위 = 숫자 정렬일 뿐)
 (() => {
   if (typeof db === "undefined" || typeof el !== "function" || typeof SGG === "undefined" || typeof showTab !== "function" || typeof KIND === "undefined") return;
@@ -36,12 +37,12 @@
     }
   }
   const CATS = {
-    trades: { label: "🔁 거래 많은", note: "최근 12개월 실거래 수(해제 뺌)" },
-    dear: { label: "💎 3.3㎡당 비싼", note: "최근 12개월 3.3㎡당 중간값(모든 크기 — 큰 평형·새 건물이 많으면 높게 나옴), 거래 3건 이상" },
-    cheap: { label: "🪙 3.3㎡당 싼", note: "최근 12개월 3.3㎡당 중간값이 낮은 곳, 거래 10건 이상(너무 작은 곳 빼려고)" },
-    highs: { label: "🔥 신고가 많은", note: "최근 60일 신고가 거래 수(같은 단지·크기 그 전 3년 최고가보다 비싼 거래, 해제 뺌) — 아파트만", apt: true },
-    ratio: { label: "🛡 전세가율 높은", note: "같은 단지·건물·크기의 12개월 신규 전세 ÷ 매매(매매 5건·전세 3건 이상) — 80% 넘으면 깡통전세 위험" },
-    gap: { label: "🧮 갭 작은", note: "같은 단지·건물·크기의 매매 − 신규 전세(12개월 중간값, 매매 5건·전세 3건 이상), 0보다 큰 것만 — 갭이 작다 = 전세가율이 높다 = 위험과 같은 말" },
+    trades: { label: "거래 많은", icon: "🔁", color: "#3b82f6", note: "최근 12개월 매매 거래 수(취소된 거래 뺌)" },
+    dear: { label: "비싼 (평당)", icon: "💎", color: "#eab308", note: "최근 12개월 한 평(3.3㎡)당 매매가 중간값, 거래 3건 이상. 노란 꼬리표는 비싼 이유로 볼 만한 점이에요(자료로 찾은 것, 점선은 추정)" },
+    cheap: { label: "싼 (평당)", icon: "🪙", color: "#22c55e", note: "최근 12개월 한 평(3.3㎡)당 매매가 중간값이 낮은 곳, 거래 10건 이상(너무 작은 곳 빼려고)" },
+    highs: { label: "신고가 많은", icon: "🔥", color: "#f97316", note: "최근 60일 신고가 거래 수(같은 단지·크기 그 전 3년 최고가보다 비싼 거래, 해제 뺌) — 아파트만", apt: true },
+    ratio: { label: "전세가율 높은", icon: "🛡", color: "#ef4444", note: "같은 단지·건물·크기의 12개월 신규 전세 ÷ 매매(매매 5건·전세 3건 이상) — 80% 넘으면 깡통전세 위험" },
+    gap: { label: "갭 작은", icon: "🧮", color: "#14b8a6", note: "같은 단지·건물·크기의 매매 − 신규 전세(12개월 중간값, 매매 5건·전세 3건 이상), 0보다 큰 것만 — 갭이 작다 = 전세가율이 높다 = 위험과 같은 말" },
   };
   let view = store.get("reRankView", "place"); if (!["place", "sgg"].includes(view)) view = "place";
   let kind = store.get("reRankKind", "apt"); if (!KN[kind]) kind = "apt";
@@ -82,7 +83,9 @@
     parts.push(chips([["place", "🏢 단지 순위"], ["sgg", "🗺 시·구 순위"]], view, v => { view = v; store.set("reRankView", v); render(); }, "rk-tabs"));
     const out = el("div", "rk-out"); out.id = "rkOut";
     if (view === "place") {
-      parts.push(chips(Object.entries(CATS).map(([k, c]) => [k, c.label]), cat, c => { cat = c; store.set("reRankCat", c); render(); }));
+      const grid = el("div", "rk-cats");
+      for (const [k, c] of Object.entries(CATS)) { const b = el("button", k === cat ? "on" : null); b.type = "button"; b.style.setProperty("--rc", c.color); b.setAttribute("aria-pressed", String(k === cat)); b.append(el("i", null, c.icon), el("span", null, c.label)); b.addEventListener("click", () => { cat = k; store.set("reRankCat", k); render(); }); grid.append(b); }
+      parts.push(grid);
       const row = el("div", "rk-row");
       row.append(chips(Object.entries(KN).map(([k, n]) => [k, n]), CATS[cat].apt ? "apt" : kind, k => { kind = k; store.set("reRankKind", k); render(); }, CATS[cat].apt ? "rk-dim" : ""));
       const sel = el("select"); sel.setAttribute("aria-label", "지역");
@@ -90,7 +93,9 @@
       sel.value = String(reg);
       sel.addEventListener("change", () => { reg = Number(sel.value); store.set("reRankReg", reg); render(); });
       row.append(sel);
-      parts.push(row, el("p", "rk-note", CATS[cat].note), out);
+      const ttl = el("div", "rk-title"); ttl.append(el("b", null, `${CATS[cat].icon} ${CATS[cat].label} ${KN[CATS[cat].apt ? "apt" : kind]}`), el("span", null, REG[reg].label)); ttl.style.setProperty("--rc", CATS[cat].color);
+      out.style.setProperty("--rc", CATS[cat].color);
+      parts.push(row, ttl, el("p", "rk-note", CATS[cat].note), out);
       pane.replaceChildren(...parts);
       placeRank(out);
     } else {
@@ -124,13 +129,14 @@
   }
   function list(out, rows, metric) {
     if (!rows.length) { out.replaceChildren(el("p", "rk-note", "이 조건에 맞는 곳이 없어요.")); return; }
-    const ol = el("ol", "rk-list");
+    const ol = el("ol", "rk-list rk-place"), ms = rows.map(metric), top = Math.max(...ms.map(m => Math.abs(m.n || 0))) || 1;
     rows.forEach((r, i) => {
-      const li = el("li"), b = el("button", "rk-item"); b.type = "button"; b.title = "상세 열기";
-      const m = metric(r);
+      const li = el("li", i < 3 ? `top t${i + 1}` : null), b = el("button", "rk-item"); b.type = "button"; b.title = "상세 열기";
+      const m = ms[i]; li.dataset.k = placeKey(r);
       const l = el("span", "rk-l"); l.append(el("b", null, nameOf(r)), el("small", null, `${KN[r.kind] || ""} · ${sggName(r.sgg_cd)} ${r.umd_nm}${r.build_year ? ` · ${r.build_year}년` : ""}${m.sub ? ` · ${m.sub}` : ""}`));
       const v = el("span", `rk-v ${m.cls || ""}`); v.append(el("b", null, m.main)); if (m.small) v.append(el("small", null, m.small));
-      b.append(el("span", "rk-n", String(i + 1)), l, v);
+      const bar = el("span", "rk-pb"), f = el("i"); f.style.width = `${Math.max(2, Math.abs(m.n || 0) / top * 100)}%`; bar.append(f);
+      b.append(el("span", "rk-n", i < 3 ? ["🥇", "🥈", "🥉"][i] : String(i + 1)), l, v, bar);
       b.addEventListener("click", () => { try { openPlace({ kind: r.kind, sgg_cd: r.sgg_cd, umd_nm: r.umd_nm, place_key: r.place_key, name: r.name || r.apt_nm, build_year: r.build_year }); } catch (e) { console.warn("re-rank", e); } });
       li.append(b, actions({ kind: r.kind, sgg_cd: r.sgg_cd, umd_nm: r.umd_nm, place_key: r.place_key, name: r.name || r.apt_nm, build_year: r.build_year, pyeong_12m: r.pyeong_12m, trades_12m: r.trades_12m }));
       ol.append(li);
@@ -151,8 +157,12 @@
         if (error) throw error;
         if (my !== seq) return;
         list(out, data || [], r => cat === "trades"
-          ? { main: `${r.trades_12m.toLocaleString()}건`, small: r.pyeong_12m ? `3.3㎡당 ${won(r.pyeong_12m)}` : "", sub: r.last_date ? `마지막 ${md(r.last_date)} ${won(r.last_price)}` : "" }
-          : { main: won(r.pyeong_12m), small: `3.3㎡당 · ${r.trades_12m}건`, sub: r.last_date ? `마지막 ${md(r.last_date)}` : "" });
+          ? { n: r.trades_12m, main: `${r.trades_12m.toLocaleString()}건`, small: r.pyeong_12m ? `평당 ${won(r.pyeong_12m)}` : "", sub: r.last_date ? `마지막 ${md(r.last_date)} ${won(r.last_price)}` : "" }
+          : { n: r.pyeong_12m, main: won(r.pyeong_12m), small: `한 평당 · 거래 ${r.trades_12m}건`, sub: r.last_date ? `마지막 ${md(r.last_date)} ${won(r.last_price)}${r.last_area ? ` (${Math.round(r.last_area)}㎡)` : ""}` : "" });
+        if (cat === "dear" && globalThis.WHY && data?.length) WHY.rank(data).then(m => {          // 💡 비싼 이유 꼬리표
+          if (my !== seq) return;
+          for (const li of out.querySelectorAll(".rk-place > li")) { const R = m.get(li.dataset.k); if (R?.list.length) li.querySelector(".rk-pb").before(WHY.tags(R)); }
+        }).catch(e => console.warn("re-why", e));
       } else if (cat === "highs") {
         const rows = [];
         for (let off = 0; off < 6000; off += 1000) {
@@ -168,7 +178,7 @@
           a.n++; a.top = Math.max(a.top, (h.price / h.prev_max - 1) * 100); if (h.deal_date > a.last) a.last = h.deal_date; by.set(key, a);
         }
         const top = [...by.values()].sort((a, b) => b.n - a.n || b.top - a.top).slice(0, 30);
-        list(out, top, r => ({ main: `${r.n}건`, small: `가장 크게 +${r.top.toFixed(1)}%`, sub: `마지막 ${md(r.last)}`, cls: "hot" }));
+        list(out, top, r => ({ n: r.n, main: `${r.n}건`, small: `가장 크게 +${r.top.toFixed(1)}%`, sub: `마지막 ${md(r.last)}`, cls: "hot" }));
       } else {
         let q = db.from("re_gap_places").select("kind,sgg_cd,umd_nm,place_key,name,build_year,area,sale,jeonse,gap,ratio,n_sale,n_jeonse").eq("kind", k).in("sgg_cd", codes).gte("n_sale", 5).gte("n_jeonse", 3);   // 거래가 몇 건뿐인 곳은 값이 크게 튀어서 뺌
         q = cat === "ratio" ? q.order("ratio", { ascending: false }) : q.gt("gap", 0).order("gap", { ascending: true });
@@ -178,8 +188,8 @@
         list(out, data || [], r => {
           const risk = r.ratio >= 80 ? "bad" : r.ratio >= 70 ? "warn" : "";
           return cat === "ratio"
-            ? { main: `${Math.round(r.ratio)}%`, small: `매매 ${eok(r.sale)} · 전세 ${eok(r.jeonse)}`, sub: `${Math.round(r.area)}㎡ · 매매 ${r.n_sale}건`, cls: risk }
-            : { main: `갭 ${eok(r.gap)}`, small: `전세가율 ${Math.round(r.ratio)}%${risk === "bad" ? " 위험" : risk === "warn" ? " 주의" : ""}`, sub: `${Math.round(r.area)}㎡ · 매매 ${eok(r.sale)} · 전세 ${eok(r.jeonse)}`, cls: risk };
+            ? { n: r.ratio, main: `${Math.round(r.ratio)}%`, small: `매매 ${eok(r.sale)} · 전세 ${eok(r.jeonse)}`, sub: `${Math.round(r.area)}㎡ · 매매 ${r.n_sale}건`, cls: risk }
+            : { n: r.gap, main: `갭 ${eok(r.gap)}`, small: `전세가율 ${Math.round(r.ratio)}%${risk === "bad" ? " 위험" : risk === "warn" ? " 주의" : ""}`, sub: `${Math.round(r.area)}㎡ · 매매 ${eok(r.sale)} · 전세 ${eok(r.jeonse)}`, cls: risk };
         });
         if (data?.length) out.append(el("p", "rk-warn", "⚠ 전세가율이 높을수록(갭이 작을수록) 집값이 조금만 내려도 보증금을 돌려주기 어려워요. 투자 권유가 아니에요. 단지 상세의 '🛡 전세 위험 체크'를 꼭 보세요."));
       }
@@ -207,7 +217,7 @@
         const li = el("li"), b = el("button", `rk-item${r.thin ? " thin" : ""}`); b.type = "button"; b.title = r.sub || "";
         const bar = el("span", "rk-bar"); const f = el("i"); f.style.width = `${Math.max(3, Math.abs(r.v) / max * 100)}%`; f.classList.add(r.v < 0 ? "neg" : "pos"); bar.append(f);
         const l = el("span", "rk-l"); l.append(el("b", null, sggName(r.code)), el("small", null, r.sub || ""));
-        b.append(el("span", "rk-n", String(i + 1)), l, bar, el("span", "rk-v", fmt(r.v)));
+        b.append(el("span", "rk-n", i < 3 ? ["🥇", "🥈", "🥉"][i] : String(i + 1)), l, bar, el("span", `rk-v ${smode === "price" || smode === "volume" || smode === "rate" ? (r.v < 0 ? "neg" : "pos") : ""}`, fmt(r.v)));
         b.addEventListener("click", () => { try { showTab("list"); pickSgg("list", r.code); } catch { /* 이동만 */ } });
         li.append(b); ol.append(li);
       });
@@ -225,29 +235,39 @@
 
   const css = document.createElement("style");
   css.textContent = `
-.rk { overflow-y: auto; padding: 8px 12px 16px; display: grid; gap: 8px; align-content: start; }
-.rk-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.rk-chips button { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
-.rk-chips button.on { border-color: var(--accent, #6366f1); color: var(--text); font-weight: 700; background: color-mix(in srgb, var(--accent, #6366f1) 15%, transparent); }
+.rk { overflow-y: auto; padding: 12px 14px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
+.rk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rk-chips button { font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); cursor: pointer; }
+.rk-chips button.on { border-color: var(--accent, #6366f1); color: var(--text); font-weight: 800; background: color-mix(in srgb, var(--accent, #6366f1) 26%, var(--panel-2)); }
 .rk-chips.rk-dim { opacity: .45; pointer-events: none; }
-.rk-tabs button { flex: 1; font-size: 13.5px; padding: 7px 8px; border-radius: 8px; } .rk-tabs { display: flex; position: sticky; top: -8px; z-index: 2; background: var(--panel, var(--bg)); padding: 6px 0; border-bottom: 1px solid var(--line); }
-.rk-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
-.rk-row select { padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
-.rk-note { font-size: 11.5px; color: var(--muted); margin: 0; line-height: 1.5; } .rk-warn { font-size: 12px; color: #f59e0b; margin: 0; line-height: 1.5; }
-.rk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.rk-list li { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
-.rk-item { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; font: inherit; text-align: left; background: transparent; border: 0; padding: 6px 4px; color: var(--text); cursor: pointer; border-radius: 6px; }
-.rk-item:hover { background: color-mix(in srgb, var(--accent, #6366f1) 12%, transparent); } .rk-item.thin { opacity: .55; }
-.rk-n { width: 22px; flex: 0 0 auto; text-align: right; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
-.rk-l { display: grid; min-width: 0; flex: 1; } .rk-l b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .rk-l small { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rk-v { display: grid; justify-items: end; text-align: right; flex: 0 0 auto; } .rk-v b { font-size: 14px; } .rk-v small { color: var(--muted); font-size: 11px; }
+.rk-chips.rk-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.rk-tabs button { border: 0; border-radius: 9px; font-size: 15px; padding: 9px; background: none; } .rk-tabs button.on { background: var(--accent, #6366f1); color: #fff; } html:not([data-theme="light"]) .rk-tabs button.on { color: #0b0f17; }
+.rk-cats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.rk-cats button { font: inherit; display: grid; justify-items: center; gap: 4px; padding: 10px 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; font-size: 13px; font-weight: 600; }
+.rk-cats i { font-style: normal; font-size: 21px; line-height: 1; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--rc) 22%, transparent); }
+.rk-cats button:hover { border-color: var(--rc); } .rk-cats button.on { border: 2px solid var(--rc); padding: 9px 5px; background: color-mix(in srgb, var(--rc) 18%, var(--panel-2)); font-weight: 800; }
+.rk-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.rk-row select { padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; font-size: 14px; }
+.rk-title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; border-left: 5px solid var(--rc); padding-left: 10px; } .rk-title b { font-size: 19px; letter-spacing: -.02em; } .rk-title span { color: var(--muted); font-size: 13.5px; }
+.rk-note { font-size: 12.5px; color: var(--muted); margin: 0; line-height: 1.55; } .rk-warn { font-size: 13px; color: #f59e0b; margin: 8px 0 0; line-height: 1.55; }
+.rk-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; } .rk-list + .rk-note { margin-top: 10px; }
+.rk-list li { display: flex; align-items: center; gap: 6px; padding-right: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.rk-list li:hover { border-color: var(--rc, var(--accent)); }
+.rk-item { flex: 1; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; min-width: 0; font: inherit; text-align: left; background: none; border: 0; padding: 10px 4px 10px 10px; color: var(--text); cursor: pointer; } .rk-item.thin { opacity: .55; }
+.rk-n { text-align: center; font-size: 15px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rk-l { display: grid; min-width: 0; gap: 1px; } .rk-l > b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .rk-l > small { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.rk-v { display: grid; justify-items: end; text-align: right; font-variant-numeric: tabular-nums; } .rk-v b { font-size: 17px; font-weight: 800; color: color-mix(in srgb, var(--rc, var(--text)) 70%, var(--text)); } .rk-v small { color: var(--muted); font-size: 12px; }
 .rk-v.bad b { color: #ef4444; } .rk-v.warn b { color: #f59e0b; } .rk-v.hot b { color: #f97316; }
-.rk-acts { display: flex; gap: 2px; flex: 0 0 auto; } .rk-acts button { font: inherit; font-size: 13px; border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 6px; padding: 1px 5px; cursor: pointer; }
-.rk-acts button.on { border-color: #eab308; color: #eab308; }
-.rk-sgghead { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
-.rk-go { font: inherit; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; border: 1px solid #f59e0b; background: transparent; color: var(--text); cursor: pointer; }
-.rk-bar { flex: 0 0 90px; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--line) 60%, transparent); overflow: hidden; }
-.rk-bar i { display: block; height: 100%; } .rk-bar i.pos { background: var(--up, #ef4444); } .rk-bar i.neg { background: var(--down, #3b82f6); }
-.rk-sgg .rk-v { min-width: 56px; font-weight: 800; }`;
+.rk-item .wy-tags { grid-column: 2 / -1; } .rk-pb { grid-column: 2 / -1; height: 5px; border-radius: 3px; margin-top: 5px; background: color-mix(in srgb, var(--text) 8%, transparent); overflow: hidden; } .rk-pb i { display: block; height: 100%; border-radius: 3px; background: var(--rc); }
+.rk-place li.top { border-width: 2px; border-color: color-mix(in srgb, var(--rc) 55%, var(--line)); background: color-mix(in srgb, var(--rc) 10%, var(--panel-2)); } .rk-place li.top .rk-n { font-size: 25px; } .rk-place li.top .rk-l > b { font-size: 17px; } .rk-place li.top .rk-v b { font-size: 20px; }
+.rk-acts { display: grid; gap: 4px; flex: 0 0 auto; } .rk-acts button { font: inherit; font-size: 14px; line-height: 1; border: 1px solid var(--line); background: var(--bg); color: var(--muted); border-radius: 8px; padding: 5px 7px; cursor: pointer; }
+.rk-acts button.on { border-color: #eab308; color: #eab308; background: color-mix(in srgb, #eab308 16%, transparent); }
+.rk-sgghead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.rk-go { font: inherit; font-size: 13px; font-weight: 800; padding: 6px 14px; border-radius: 999px; border: 0; background: #f59e0b; color: #1f1300; cursor: pointer; }
+.rk-sgg .rk-item { grid-template-columns: 34px minmax(0, 1fr) minmax(60px, 26%) auto; padding: 8px 4px 8px 10px; } .rk-sgg li { border-radius: 10px; }
+.rk-bar { height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--text) 8%, transparent); overflow: hidden; }
+.rk-bar i { display: block; height: 100%; border-radius: 5px; } .rk-bar i.pos { background: var(--up, #ef4444); } .rk-bar i.neg { background: var(--down, #3b82f6); }
+.rk-sgg .rk-v { min-width: 62px; font-weight: 800; font-size: 16px; } .rk-v.pos { color: var(--up); } .rk-v.neg { color: var(--down); }
+@media (max-width: 600px) { .rk { padding: 10px 10px 20px; } .rk-cats { grid-template-columns: repeat(3, 1fr); } .rk-item { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 2px 7px; padding-left: 7px; } .rk-v b, .rk-place li.top .rk-v b { font-size: 15.5px; } .rk-place li.top .rk-l > b { font-size: 15.5px; } .rk-v small { font-size: 11px; } .rk-sgg .rk-item { grid-template-columns: 28px minmax(0, 1fr) 54px auto; } .wy-tag { white-space: normal; } }`;
   document.head.append(css);
 })();

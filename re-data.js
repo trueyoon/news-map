@@ -14,7 +14,7 @@
     const k = keyOf(p);
     if (!cache.has(k)) {
       const page = from => {
-        let q = db.from("re_rent_jeonse").select("deal_date,excl_area,deposit").eq("kind", p.kind).eq("sgg_cd", p.sgg_cd)
+        let q = db.from("re_rent_jeonse").select("deal_date,excl_area,deposit,floor").eq("kind", p.kind).eq("sgg_cd", p.sgg_cd)
           .eq("place_key", p.place_key).eq("contract", "new").gte("deal_date", since());
         if (p.kind !== "apt") q = q.eq("umd_nm", p.umd_nm);   // 빌라·오피스텔의 열쇠(지번)는 동마다 겹칠 수 있음
         return q.order("deal_date").order("rent_key").range(from, from + 999);
