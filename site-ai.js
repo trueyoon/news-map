@@ -3,6 +3,7 @@
 //   Claude 가 우리 DB(뉴스·시세·종목·ETF·공시·AI 예측)를 찾아 근거 링크와 함께 답함. 자료는 부른 사람 권한으로 읽음(회원에겐 운영자 전용 자료 안 보임).
 // - 대화 기록은 이 브라우저에만(localStorage quokkaChat). 서버는 내용을 저장하지 않음(횟수·비용만).
 // - 회원은 다른 AI 기능과 합쳐 하루 5번, 운영자는 이 도우미만 하루 30번. index.html 수정 없음(list-sort.js 가 불러옴).
+// - 3단계(같은 날): 카드·기사마다 "🐾 쿼카에게 묻기" 단추(qk-ask.js 를 여기서 불러옴) — askAbout(질문, 카드 글).
 // - 2단계(같은 날): 부동산 페이지에도(re-impact.js 가 맨 마지막에 불러옴) — 부동산 도구(지역 시세·단지·소식·권역 예측·순위), 지금 보는 단지를 알려 줌.
 (() => {
   if (typeof db === "undefined" || typeof SUPABASE_URL === "undefined") return;
@@ -208,7 +209,7 @@
 
   // ── 묻기 ──
   let busy = false;
-  async function ask(q) {
+  async function ask(q, card) {
     q = String(q || "").trim();
     if (!q || busy) return;
     busy = true; send.disabled = true; btn.classList.add("busy");
@@ -222,8 +223,9 @@
       const token = (await db.auth.getSession()).data.session?.access_token;
       if (!token) throw new Error("로그인이 필요해요. 다시 로그인한 뒤 물어봐 주세요.");
       const reTab = () => (detailOpen() ? "단지 상세" : document.querySelector(".side-tabs button[aria-selected=\"true\"]")?.textContent?.trim() || "");
-      const context = RE ? { page: "re", tab: reTab(), popup: popupNow(), place: placeNow(), lang: "ko" }
-        : { tab: document.getElementById("side")?.dataset.tab || "", popup: popupNow(), lang: typeof LANG === "string" ? LANG : "ko" };
+      const pop = card || popupNow();   // 카드 단추로 물으면 그 카드 글
+      const context = RE ? { page: "re", tab: reTab(), popup: card || popupNow(), place: placeNow(), lang: "ko" }
+        : { tab: document.getElementById("side")?.dataset.tab || "", popup: pop, lang: typeof LANG === "string" ? LANG : "ko" };
       const r = await fetch(`${SUPABASE_URL}/functions/v1/site-ai?mode=ask`, { method: "POST",
         headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` },
         body: JSON.stringify({ question: q, history, context }) });
@@ -245,5 +247,7 @@
   const sync = () => { const show = !app || (!app.hidden && getComputedStyle(app).display !== "none"); btn.hidden = !show; if (!show) pane.hidden = true; };
   if (app) new MutationObserver(sync).observe(app, { attributes: true, attributeFilter: ["hidden", "style", "class"] });
   sync();
-  globalThis.QUOKKA = { open: () => open(true), ask };
+  const askAbout = (q, card) => { open(true); if (busy) return; ask(q, String(card || "").slice(0, 590)); };
+  globalThis.QUOKKA = { open: () => open(true), ask, askAbout };
+  { const s = document.createElement("script"); s.src = "qk-ask.js"; document.head.append(s); }   // 3단계 카드 단추
 })();
