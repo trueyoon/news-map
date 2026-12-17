@@ -177,6 +177,14 @@ html[data-theme="light"] [data-lv-dir="up"] { --lv: #16a34a; --lv-t: #15803d; } 
 .tile[data-lv-at] .dlt.down { background: color-mix(in srgb, var(--down) 20%, transparent); }
 .tile .asof.lv-asof { color: var(--lv-t); font-weight: 700; }
 #mstrip button:has(.lv-badge) { border-color: var(--lv); }
-#mstrip button:has(.lv-badge) > .up, #mstrip button:has(.lv-badge) > .down { font-weight: 800; }`;
+#mstrip button:has(.lv-badge) > .up, #mstrip button:has(.lv-badge) > .down { font-weight: 800; }
+/* 2026-12-17 사용자 "시세 탭의 시세 전부를 뉴스에 많이 나온 종목처럼": 당일 값이 없는 카드도 전일(전주) 대비 방향으로 같은 테두리·큰 전일 대비
+   — 카드의 .dlt 가 up/down 일 때만(그대로·비교 없음은 예전 모양). 당일 값 카드(data-lv-at)는 위 규칙 그대로 */
+#market .tile:not([data-lv-at]):has(> .dlt.up) { --lv: #22c55e; } #market .tile:not([data-lv-at]):has(> .dlt.down) { --lv: #facc15; }
+html[data-theme="light"] #market .tile:not([data-lv-at]):has(> .dlt.up) { --lv: #16a34a; } html[data-theme="light"] #market .tile:not([data-lv-at]):has(> .dlt.down) { --lv: #eab308; }
+#market .tile:not([data-lv-at]):has(> .dlt.up, > .dlt.down) { border-color: var(--lv); box-shadow: inset 4px 0 0 var(--lv); }
+#market .tile:not([data-lv-at]) > .dlt:is(.up, .down) { justify-self: start; align-self: start; margin: 2px 0; padding: 3px 10px; border-radius: 7px; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#market .tile:not([data-lv-at]) > .dlt.up { background: color-mix(in srgb, var(--up) 20%, transparent); }
+#market .tile:not([data-lv-at]) > .dlt.down { background: color-mix(in srgb, var(--down) 20%, transparent); }`;
   document.head.append(css);
 })();
