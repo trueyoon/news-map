@@ -38,7 +38,7 @@
   }
   const CATS = {
     trades: { label: "거래 많은", icon: "🔁", color: "#3b82f6", note: "최근 12개월 매매 거래 수(취소된 거래 뺌)" },
-    dear: { label: "비싼 (평당)", icon: "💎", color: "#eab308", note: "최근 12개월 한 평(3.3㎡)당 매매가 중간값, 거래 3건 이상. 노란 꼬리표는 비싼 이유로 볼 만한 점이에요(자료로 찾은 것, 점선은 추정)" },
+    dear: { label: "비싼 (평당)", icon: "💎", color: "#8b5cf6", note: "최근 12개월 한 평(3.3㎡)당 매매가 중간값, 거래 3건 이상. 노란 꼬리표는 비싼 이유로 볼 만한 점이에요(자료로 찾은 것, 점선은 추정)" },
     cheap: { label: "싼 (평당)", icon: "🪙", color: "#22c55e", note: "최근 12개월 한 평(3.3㎡)당 매매가 중간값이 낮은 곳, 거래 10건 이상(너무 작은 곳 빼려고)" },
     highs: { label: "신고가 많은", icon: "🔥", color: "#f97316", note: "최근 60일 신고가 거래 수(같은 단지·크기 그 전 3년 최고가보다 비싼 거래, 해제 뺌) — 아파트만", apt: true },
     ratio: { label: "전세가율 높은", icon: "🛡", color: "#ef4444", note: "같은 단지·건물·크기의 12개월 신규 전세 ÷ 매매(매매 5건·전세 3건 이상) — 80% 넘으면 깡통전세 위험" },
@@ -95,7 +95,7 @@
       row.append(sel);
       const ttl = el("div", "rk-title"); ttl.append(el("b", null, `${CATS[cat].icon} ${CATS[cat].label} ${KN[CATS[cat].apt ? "apt" : kind]}`), el("span", null, REG[reg].label)); ttl.style.setProperty("--rc", CATS[cat].color);
       out.style.setProperty("--rc", CATS[cat].color);
-      parts.push(row, ttl, el("p", "rk-note", CATS[cat].note), out);
+      parts.push(row, ttl, el("p", "rk-note", CATS[cat].note), searchBox(), out);
       pane.replaceChildren(...parts);
       placeRank(out);
     } else {
@@ -146,6 +146,95 @@
       for (const li of ol.children) { const s = m.get(li.dataset.k.split("|")[3]); if (s) li.querySelector(".rk-l").append(el("span", "st-chip", `🚇 ${STATION.text(s)}`)); }
     }).catch(() => { /* 표가 아직 없음 */ });
   }
+  // ── 🔎 이 순위에서 단지 찾기(2026-12-18 사용자 "순위 탭에 검색 기능") — 지금 고른 순위·종류·지역 안에서 몇 위인지 ──
+  let lastHighs = null, sq = "";
+  function searchBox() {
+    const box = el("div", "rk-search");
+    const form = el("form", "rk-sform"), inp = el("input"), go = el("button", null, "찾기");
+    inp.type = "search"; inp.placeholder = "🔎 이 순위에서 단지·건물 찾기 (예: 헬리오시티, 은마)"; inp.value = sq; inp.setAttribute("aria-label", "순위에서 단지 찾기"); go.type = "submit";
+    const res = el("div", "rk-sres");
+    form.append(inp, go);
+    form.addEventListener("submit", e => { e.preventDefault(); sq = inp.value.trim(); findInRank(sq, res); });
+    box.append(form, res);
+    if (sq) setTimeout(() => findInRank(sq, res), 0);
+    return box;
+  }
+  const cnt = async q => { const { count, error } = await q; if (error) throw error; return count || 0; };
+  async function rankOf(p) {
+    const codes = REG[reg].codes, k = CATS[cat].apt ? "apt" : kind;
+    const head = () => db.from("re_places").select("place_key", { count: "exact", head: true }).eq("kind", k).in("sgg_cd", codes);
+    if (cat === "trades") {
+      if (!(p.trades_12m > 0)) return { why: "최근 12개월 거래가 없어서 이 순위에 안 들어가요" };
+      const [above, total] = await Promise.all([cnt(head().gt("trades_12m", p.trades_12m)), cnt(head().gt("trades_12m", 0))]);
+      return { rank: above + 1, total, main: `${p.trades_12m.toLocaleString()}건`, n: p.trades_12m };
+    }
+    if (cat === "dear" || cat === "cheap") {
+      const min = cat === "cheap" ? 10 : 3;
+      if (!p.pyeong_12m || (p.trades_12m || 0) < min) return { why: `최근 12개월 거래가 ${min}건 미만이라 이 순위에 안 들어가요 (${p.trades_12m || 0}건)` };
+      const base = () => head().not("pyeong_12m", "is", null).gte("trades_12m", min);
+      const [above, total] = await Promise.all([cnt(cat === "dear" ? base().gt("pyeong_12m", p.pyeong_12m) : base().lt("pyeong_12m", p.pyeong_12m)), cnt(base())]);
+      return { rank: above + 1, total, main: won(p.pyeong_12m), small: `한 평당 · 거래 ${p.trades_12m}건`, n: p.pyeong_12m };
+    }
+    if (cat === "highs") {
+      if (!lastHighs) return { why: "순위를 다 불러온 뒤 다시 찾아 주세요" };
+      const i = lastHighs.findIndex(r => r.sgg_cd === p.sgg_cd && r.place_key === p.place_key);
+      if (i < 0) return { why: "최근 60일 안에 신고가 거래가 없어요" };
+      const r = lastHighs[i];
+      return { rank: i + 1, total: lastHighs.length, main: `${r.n}건`, small: `가장 크게 +${r.top.toFixed(1)}%`, n: r.n };
+    }
+    // 전세가율·갭: 그 집의 크기 중 순위에 들어가는 것
+    const g = () => db.from("re_gap_places").select("place_key", { count: "exact", head: true }).eq("kind", k).in("sgg_cd", codes).gte("n_sale", 5).gte("n_jeonse", 3);
+    let { data: rows, error } = await db.from("re_gap_places").select("area,sale,jeonse,gap,ratio,n_sale,n_jeonse").eq("kind", k).eq("sgg_cd", p.sgg_cd).eq("place_key", p.place_key).gte("n_sale", 5).gte("n_jeonse", 3);
+    if (error) throw error;
+    if (cat === "gap") rows = (rows || []).filter(r => r.gap > 0);
+    if (!rows?.length) return { why: "같은 크기 매매 5건·신규 전세 3건 이상인 크기가 없어서 이 순위에 안 들어가요" };
+    const best = rows.sort((a, b) => (cat === "ratio" ? b.ratio - a.ratio : a.gap - b.gap))[0];
+    const [above, total] = cat === "ratio" ? await Promise.all([cnt(g().gt("ratio", best.ratio)), cnt(g())]) : await Promise.all([cnt(g().gt("gap", 0).lt("gap", best.gap)), cnt(g().gt("gap", 0))]);
+    return { unit: "개(단지·크기)", rank: above + 1, total, main: cat === "ratio" ? `${Math.round(best.ratio)}%` : `갭 ${eok(best.gap)}`, small: `${Math.round(best.area)}㎡ · 매매 ${eok(best.sale)} · 전세 ${eok(best.jeonse)}`, n: cat === "ratio" ? best.ratio : best.gap };
+  }
+  let sseq = 0;
+  async function findInRank(q, res) {
+    const my = ++sseq;
+    if (!q) { res.replaceChildren(); return; }
+    res.replaceChildren(el("p", "rk-note", "찾는 중…"));
+    try {
+      const codes = new Set(REG[reg].codes), k = CATS[cat].apt ? "apt" : kind;
+      let cands = [];
+      if (globalThis.RESEARCH?.find) { const r = await RESEARCH.find(q); cands = [...(r?.strong || []), ...(r?.weak || [])]; }
+      else { const { data } = await db.from("re_places").select("kind,sgg_cd,umd_nm,place_key,name,build_year,trades_12m,pyeong_12m").ilike("name", `*${q.replace(/[,()*]/g, " ")}*`).order("trades_12m", { ascending: false }).limit(40); cands = data || []; }
+      const all = cands;
+      cands = cands.filter(p => p.kind === k && codes.has(p.sgg_cd)).slice(0, 6);
+      if (my !== sseq) return;
+      if (!cands.length) {
+        const other = all.find(p => p.kind === k) || all[0];
+        res.replaceChildren(el("p", "rk-note", other
+          ? `"${q}"은(는) 지금 고른 ${KN[k]} · ${REG[reg].label} 안에 없어요. 찾은 곳: ${nameOf(other)} (${KN[other.kind]} · ${sggName(other.sgg_cd)} ${other.umd_nm}) — 위의 종류·지역을 바꿔 보세요.`
+          : `"${q}"에 맞는 단지·건물을 못 찾았어요. 띄어쓰기를 바꾸거나 이름 일부만 넣어 보세요.`));
+        return;
+      }
+      const ranks = await Promise.all(cands.map(p => rankOf(p).catch(e => ({ why: `순위를 못 셌어요: ${e.message || e}` }))));
+      if (my !== sseq) return;
+      const ol = el("ol", "rk-list rk-place rk-found");
+      cands.forEach((p, i) => {
+        const R = ranks[i], li = el("li"), b = el("button", "rk-item"); b.type = "button"; b.title = "상세 열기";
+        li.dataset.k = placeKey(p);
+        const l = el("span", "rk-l"); l.append(el("b", null, nameOf(p)), el("small", null, `${KN[p.kind] || ""} · ${sggName(p.sgg_cd)} ${p.umd_nm}${p.build_year ? ` · ${p.build_year}년` : ""}`));
+        const v = el("span", "rk-v");
+        if (R.rank) { v.append(el("b", null, R.main)); if (R.small) v.append(el("small", null, R.small)); }
+        else v.append(el("small", null, R.why));
+        const n = el("span", "rk-n rk-rank", R.rank ? `${R.rank.toLocaleString()}위` : "–");
+        if (R.rank) n.title = `${REG[reg].label} ${KN[k]} ${R.total.toLocaleString()}${R.unit || "곳"} 중 ${R.rank.toLocaleString()}위`;
+        b.append(n, l, v);
+        if (R.rank) b.append(el("span", "rk-of", `${REG[reg].label} ${KN[k]} ${R.total.toLocaleString()}${R.unit || "곳"} 중 ${R.rank.toLocaleString()}위 · 상위 ${Math.max(1, Math.round(R.rank / Math.max(1, R.total) * 100))}%${R.rank <= 30 ? " — 아래 순위 목록에 있어요" : ""}`));
+        b.addEventListener("click", () => { try { openPlace({ kind: p.kind, sgg_cd: p.sgg_cd, umd_nm: p.umd_nm, place_key: p.place_key, name: p.name, build_year: p.build_year }); } catch (e) { console.warn("re-rank", e); } });
+        li.append(b, actions(p));
+        ol.append(li);
+        if (R.rank && R.rank <= 30) { const row = document.querySelector(`#rkOut .rk-place > li[data-k="${CSS.escape(placeKey(p))}"]`); if (row) row.classList.add("rk-hit"); }
+      });
+      res.replaceChildren(ol);
+    } catch (e) { if (my === sseq) res.replaceChildren(el("p", "rk-warn", `찾지 못했어요: ${e.message || e}`)); }
+  }
+
   let seq = 0;
   async function placeRank(out) {
     const my = ++seq, codes = REG[reg].codes, k = CATS[cat].apt ? "apt" : kind;
@@ -180,7 +269,9 @@
           const key = `${h.sgg_cd}|${h.apt_seq}`, a = by.get(key) || { kind: "apt", sgg_cd: h.sgg_cd, umd_nm: h.umd_nm, place_key: h.apt_seq, apt_nm: h.apt_nm, n: 0, top: 0, last: "" };
           a.n++; a.top = Math.max(a.top, (h.price / h.prev_max - 1) * 100); if (h.deal_date > a.last) a.last = h.deal_date; by.set(key, a);
         }
-        const top = [...by.values()].sort((a, b) => b.n - a.n || b.top - a.top).slice(0, 30);
+        const sorted = [...by.values()].sort((a, b) => b.n - a.n || b.top - a.top);
+        lastHighs = sorted;
+        const top = sorted.slice(0, 30);
         list(out, top, r => ({ n: r.n, main: `${r.n}건`, small: `가장 크게 +${r.top.toFixed(1)}%`, sub: `마지막 ${md(r.last)}`, cls: "hot" }));
       } else {
         let q = db.from("re_gap_places").select("kind,sgg_cd,umd_nm,place_key,name,build_year,area,sale,jeonse,gap,ratio,n_sale,n_jeonse").eq("kind", k).in("sgg_cd", codes).gte("n_sale", 5).gte("n_jeonse", 3);   // 거래가 몇 건뿐인 곳은 값이 크게 튀어서 뺌
@@ -265,6 +356,13 @@
 .rk-place li.top { border-width: 2px; border-color: color-mix(in srgb, var(--rc) 55%, var(--line)); background: color-mix(in srgb, var(--rc) 10%, var(--panel-2)); } .rk-place li.top .rk-n { font-size: 25px; } .rk-place li.top .rk-l > b { font-size: 17px; } .rk-place li.top .rk-v b { font-size: 20px; }
 .rk-acts { display: grid; gap: 4px; flex: 0 0 auto; } .rk-acts button { font: inherit; font-size: 14px; line-height: 1; border: 1px solid var(--line); background: var(--bg); color: var(--muted); border-radius: 8px; padding: 5px 7px; cursor: pointer; }
 .rk-acts button.on { border-color: #eab308; color: #eab308; background: color-mix(in srgb, #eab308 16%, transparent); }
+.rk-search { display: grid; gap: 8px; }
+.rk-sform { display: flex; gap: 6px; } .rk-sform input { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 14px; }
+.rk-sform input:focus { outline: none; border-color: var(--rc, var(--accent)); } .rk-sform button { font: inherit; font-size: 14px; font-weight: 800; padding: 0 16px; border-radius: 10px; border: 0; background: var(--rc, var(--accent)); color: #fff; cursor: pointer; }
+.rk-found li { border-style: dashed; border-color: var(--rc, var(--accent)); background: color-mix(in srgb, var(--rc, var(--accent)) 8%, var(--panel-2)); }
+.rk-found .rk-rank { font-size: 13.5px; color: var(--rc, var(--accent)); white-space: nowrap; } .rk-found .rk-item { grid-template-columns: 52px minmax(0, 1fr) auto; }
+.rk-of { grid-column: 2 / -1; font-size: 12px; color: var(--muted); }
+.rk-place li.rk-hit { outline: 3px solid var(--rc, var(--accent)); outline-offset: 1px; }
 .rk-sgghead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .rk-go { font: inherit; font-size: 13px; font-weight: 800; padding: 6px 14px; border-radius: 999px; border: 0; background: #f59e0b; color: #1f1300; cursor: pointer; }
 .rk-sgg .rk-item { grid-template-columns: 34px minmax(0, 1fr) minmax(60px, 26%) auto; padding: 8px 4px 8px 10px; } .rk-sgg li { border-radius: 10px; }
