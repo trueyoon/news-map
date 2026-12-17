@@ -151,7 +151,7 @@
   function searchBox() {
     const box = el("div", "rk-search");
     const form = el("form", "rk-sform"), inp = el("input"), go = el("button", null, "찾기");
-    inp.type = "search"; inp.placeholder = "🔎 이 순위에서 단지·건물 찾기 (예: 헬리오시티, 은마)"; inp.value = sq; inp.setAttribute("aria-label", "순위에서 단지 찾기"); go.type = "submit";
+    inp.type = "search"; inp.placeholder = "🔎 단지·동·역으로 찾기 (예: 은마, 대치동, 강남역)"; inp.value = sq; inp.setAttribute("aria-label", "순위에서 단지 찾기"); go.type = "submit";
     const res = el("div", "rk-sres");
     form.append(inp, go);
     form.addEventListener("submit", e => { e.preventDefault(); sq = inp.value.trim(); findInRank(sq, res); });
@@ -199,8 +199,21 @@
     res.replaceChildren(el("p", "rk-note", "찾는 중…"));
     try {
       const codes = new Set(REG[reg].codes), k = CATS[cat].apt ? "apt" : kind;
+      const qq = q.replace(/\s+/g, "");
+      // 🚇 "○○역" → 그 역 근처 아파트 안 순위
+      if (/역$/.test(qq) && qq.length >= 2) { if (await stationArea(qq.replace(/역$/, ""), res, my)) return; }
       let cands = [];
-      if (globalThis.RESEARCH?.find) { const r = await RESEARCH.find(q); cands = [...(r?.strong || []), ...(r?.weak || [])]; }
+      let dongs = [];
+      if (globalThis.RESEARCH?.find) { const r = await RESEARCH.find(q); cands = [...(r?.strong || []), ...(r?.weak || [])]; dongs = r?.dongHits || []; }
+      // 📍 동 이름(응암동·잠실·대치동…) → 그 동 안 순위
+      const dongLike = /(동|가|읍|면|리)$/.test(qq) || !cands.some(p => p.score >= 4);
+      const dm = new Map();
+      for (const d of dongs) {
+        const u = d.umd_nm.replace(/\s/g, ""), hit = u === qq || u === `${qq}동` || (/\d가$/.test(u) && u.startsWith(qq)) || (qq.length >= 2 && u.replace(/\d*동$/, "") === qq.replace(/\d*동$/, ""));
+        if (!hit || !codes.has(d.sgg_cd)) continue;
+        const key = `${d.sgg_cd}|${d.umd_nm}`; dm.set(key, { sgg: d.sgg_cd, umd: d.umd_nm, n: (dm.get(key)?.n || 0) + (d.trades_12m || 0) });
+      }
+      if (dongLike && dm.size && my === sseq) { dongArea([...dm.values()].sort((a, b) => b.n - a.n), res, my, cands.filter(p => p.kind === k && codes.has(p.sgg_cd) && p.score >= 4)); return; }
       else { const { data } = await db.from("re_places").select("kind,sgg_cd,umd_nm,place_key,name,build_year,trades_12m,pyeong_12m").ilike("name", `*${q.replace(/[,()*]/g, " ")}*`).order("trades_12m", { ascending: false }).limit(40); cands = data || []; }
       const all = cands;
       cands = cands.filter(p => p.kind === k && codes.has(p.sgg_cd)).slice(0, 6);
@@ -235,34 +248,77 @@
     } catch (e) { if (my === sseq) res.replaceChildren(el("p", "rk-warn", `찾지 못했어요: ${e.message || e}`)); }
   }
 
+  // 📍 동 안 순위 · 🚇 역 근처 아파트 순위 (검색 결과 칸에)
+  function areaHead(res, title, sub, chipsEl) {
+    const box = el("div", "rk-area"), h = el("div", "rk-area-h");
+    h.append(el("b", null, title), el("small", null, sub));
+    box.append(h); if (chipsEl) box.append(chipsEl);
+    const out = el("div", "rk-area-out"); box.append(out);
+    res.replaceChildren(box);
+    return out;
+  }
+  function dongArea(list2, res, my, exact) {
+    const draw = i => {
+      const d = list2[i], k = CATS[cat].apt ? "apt" : kind;
+      let ch = null;
+      if (list2.length > 1) ch = chips(list2.slice(0, 8).map((x, j) => [String(j), `${sggName(x.sgg)} ${x.umd}`]), String(i), v => draw(Number(v)));
+      const out = areaHead(res, `📍 ${sggName(d.sgg)} ${d.umd} 안 — ${CATS[cat].icon} ${CATS[cat].label} ${KN[k]} 순위`, "이 동 안에서만 센 순위예요. 위의 순위 종류·종류(아파트·빌라·오피스텔)를 바꾸면 그 기준으로 다시 찾아요.", ch);
+      placeRank(out, { sgg: d.sgg, umd: d.umd });
+      if (exact?.length) res.firstChild.append(el("p", "rk-note", `같은 이름의 단지도 있어요: ${exact.slice(0, 3).map(nameOf).join(", ")} — 단지 이름을 조금 더 넣어 찾으면 그 단지 순위를 보여 드려요.`));
+    };
+    if (my === sseq) draw(0);
+  }
+  async function stationArea(stem, res, my) {
+    const codes = REG[reg].codes;
+    const { data, error } = await db.from("re_kapt").select("sgg_cd,station,line,walk,place_keys").ilike("station", `*${stem.replace(/[,()*]/g, "")}*`).in("sgg_cd", codes).limit(1000);
+    if (my !== sseq) return true;
+    if (error) { res.replaceChildren(el("p", "rk-warn", `역 정보를 읽지 못했어요: ${error.message}`)); return true; }
+    const norm = s => s.replace(/\s/g, "").replace(/역$/, "");
+    const near = (data || []).filter(r => String(r.station || "").split(/[,·/]/).some(x => norm(x) === stem) && r.place_keys?.length);
+    if (!near.length) {
+      res.replaceChildren(el("p", "rk-note", `"${stem}역" 근처 아파트를 ${REG[reg].label} 안에서 못 찾았어요. 역 정보는 아파트 관리사무소가 적은 값이라 빠진 단지가 있어요(빌라·오피스텔은 역 정보 없음). 지역을 '서울·경기 전체'로 바꾸거나 동 이름으로 찾아 보세요.`));
+      return true;
+    }
+    const keys = [...new Set(near.flatMap(r => r.place_keys))].slice(0, 300), sggs = [...new Set(near.map(r => r.sgg_cd))];
+    const walks = {}; for (const r of near) walks[r.walk || "모름"] = (walks[r.walk || "모름"] || 0) + 1;
+    const note = (CATS[cat].apt || kind === "apt" ? "" : "역 정보는 아파트만 있어서 아파트로 보여 드려요. ") + `관리사무소가 적은 역 정보 기준 · 걸어서 ${Object.entries(walks).map(([w, n]) => `${w} ${n}곳`).join(", ")}`;
+    const out = areaHead(res, `🚇 ${stem}역 근처 아파트 ${near.length}곳 — ${CATS[cat].icon} ${CATS[cat].label} 순위`, note);
+    placeRank(out, { keys, sggs });
+    return true;
+  }
+
   let seq = 0;
-  async function placeRank(out) {
-    const my = ++seq, codes = REG[reg].codes, k = CATS[cat].apt ? "apt" : kind;
+  let aseq = 0;
+  async function placeRank(out, scope) {
+    // scope 없으면 순위 목록, 있으면 그 동(sgg+umd) 또는 역 근처 아파트(keys) 안의 순위(검색용 — 아래 목록과 따로 셈)
+    const my = scope ? ++aseq : ++seq, alive = () => (scope ? my === aseq : my === seq);
+    const codes = scope?.sggs || (scope?.sgg ? [scope.sgg] : REG[reg].codes), k = scope?.keys ? "apt" : CATS[cat].apt ? "apt" : kind;
+    const sc = (q, keyCol = "place_key") => { if (scope?.umd) q = q.eq("umd_nm", scope.umd); if (scope?.keys) q = q.in(keyCol, scope.keys); return q; };
     out.replaceChildren(el("p", "rk-note", "불러오는 중…"));
     try {
       const COLS = "kind,sgg_cd,umd_nm,place_key,name,build_year,trades_12m,pyeong_12m,last_date,last_price,last_area";
       if (cat === "trades" || cat === "dear" || cat === "cheap") {
-        let q = db.from("re_places").select(COLS).eq("kind", k).in("sgg_cd", codes);
+        let q = sc(db.from("re_places").select(COLS).eq("kind", k).in("sgg_cd", codes));
         if (cat === "trades") q = q.gt("trades_12m", 0).order("trades_12m", { ascending: false });
         else q = q.not("pyeong_12m", "is", null).gte("trades_12m", cat === "cheap" ? 10 : 3).order("pyeong_12m", { ascending: cat === "cheap" });
         const { data, error } = await q.limit(30);
         if (error) throw error;
-        if (my !== seq) return;
+        if (!alive()) return;
         list(out, data || [], r => cat === "trades"
           ? { n: r.trades_12m, main: `${r.trades_12m.toLocaleString()}건`, small: r.pyeong_12m ? `평당 ${won(r.pyeong_12m)}` : "", sub: r.last_date ? `마지막 ${md(r.last_date)} ${won(r.last_price)}` : "" }
           : { n: r.pyeong_12m, main: won(r.pyeong_12m), small: `한 평당 · 거래 ${r.trades_12m}건`, sub: r.last_date ? `마지막 ${md(r.last_date)} ${won(r.last_price)}${r.last_area ? ` (${Math.round(r.last_area)}㎡)` : ""}` : "" });
         if (cat === "dear" && globalThis.WHY && data?.length) WHY.rank(data).then(m => {          // 💡 비싼 이유 꼬리표
-          if (my !== seq) return;
+          if (!alive()) return;
           for (const li of out.querySelectorAll(".rk-place > li")) { const R = m.get(li.dataset.k); if (R?.list.length) li.querySelector(".rk-pb").before(WHY.tags(R)); }
         }).catch(e => console.warn("re-why", e));
       } else if (cat === "highs") {
         const rows = [];
         for (let off = 0; off < 6000; off += 1000) {
-          const { data, error } = await db.from("re_new_highs").select("sgg_cd,umd_nm,apt_seq,apt_nm,price,prev_max,deal_date,canceled").in("sgg_cd", codes).gte("deal_date", isoAgo(60)).order("deal_date", { ascending: false }).range(off, off + 999);
+          const { data, error } = await sc(db.from("re_new_highs").select("sgg_cd,umd_nm,apt_seq,apt_nm,price,prev_max,deal_date,canceled").in("sgg_cd", codes), "apt_seq").gte("deal_date", isoAgo(60)).order("deal_date", { ascending: false }).range(off, off + 999);
           if (error) throw error;
           rows.push(...(data || [])); if (!data || data.length < 1000) break;
         }
-        if (my !== seq) return;
+        if (!alive()) return;
         const by = new Map();
         for (const h of rows) {
           if (h.canceled) continue;
@@ -270,15 +326,15 @@
           a.n++; a.top = Math.max(a.top, (h.price / h.prev_max - 1) * 100); if (h.deal_date > a.last) a.last = h.deal_date; by.set(key, a);
         }
         const sorted = [...by.values()].sort((a, b) => b.n - a.n || b.top - a.top);
-        lastHighs = sorted;
+        if (!scope) lastHighs = sorted;
         const top = sorted.slice(0, 30);
         list(out, top, r => ({ n: r.n, main: `${r.n}건`, small: `가장 크게 +${r.top.toFixed(1)}%`, sub: `마지막 ${md(r.last)}`, cls: "hot" }));
       } else {
-        let q = db.from("re_gap_places").select("kind,sgg_cd,umd_nm,place_key,name,build_year,area,sale,jeonse,gap,ratio,n_sale,n_jeonse").eq("kind", k).in("sgg_cd", codes).gte("n_sale", 5).gte("n_jeonse", 3);   // 거래가 몇 건뿐인 곳은 값이 크게 튀어서 뺌
+        let q = sc(db.from("re_gap_places").select("kind,sgg_cd,umd_nm,place_key,name,build_year,area,sale,jeonse,gap,ratio,n_sale,n_jeonse").eq("kind", k).in("sgg_cd", codes).gte("n_sale", 5).gte("n_jeonse", 3));   // 거래가 몇 건뿐인 곳은 값이 크게 튀어서 뺌
         q = cat === "ratio" ? q.order("ratio", { ascending: false }) : q.gt("gap", 0).order("gap", { ascending: true });
         const { data, error } = await q.limit(30);
         if (error) throw error;
-        if (my !== seq) return;
+        if (!alive()) return;
         list(out, data || [], r => {
           const risk = r.ratio >= 80 ? "bad" : r.ratio >= 70 ? "warn" : "";
           return cat === "ratio"
@@ -287,8 +343,8 @@
         });
         if (data?.length) out.append(el("p", "rk-warn", "⚠ 전세가율이 높을수록(갭이 작을수록) 집값이 조금만 내려도 보증금을 돌려주기 어려워요. 투자 권유가 아니에요. 단지 상세의 '🛡 전세 위험 체크'를 꼭 보세요."));
       }
-      if (my === seq && cat !== "ratio" && cat !== "gap") out.append(el("p", "rk-note", "순위는 숫자를 정렬한 것일 뿐이에요. 투자 권유가 아니에요."));
-    } catch (e) { if (my === seq) out.replaceChildren(el("p", "rk-warn", `불러오지 못했어요: ${e.message || e}`)); }
+      if (alive() && cat !== "ratio" && cat !== "gap") out.append(el("p", "rk-note", "순위는 숫자를 정렬한 것일 뿐이에요. 투자 권유가 아니에요."));
+    } catch (e) { if (alive()) out.replaceChildren(el("p", "rk-warn", `불러오지 못했어요: ${e.message || e}`)); }
   }
   async function sggRank(out) {
     const my = ++seq;
@@ -359,6 +415,8 @@
 .rk-search { display: grid; gap: 8px; }
 .rk-sform { display: flex; gap: 6px; } .rk-sform input { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 14px; }
 .rk-sform input:focus { outline: none; border-color: var(--rc, var(--accent)); } .rk-sform button { font: inherit; font-size: 14px; font-weight: 800; padding: 0 16px; border-radius: 10px; border: 0; background: var(--rc, var(--accent)); color: #fff; cursor: pointer; }
+.rk-area { display: grid; gap: 8px; padding: 10px; border: 1px dashed var(--rc, var(--accent)); border-radius: 12px; background: color-mix(in srgb, var(--rc, var(--accent)) 6%, transparent); }
+.rk-area-h { display: grid; gap: 2px; } .rk-area-h b { font-size: 15.5px; } .rk-area-h small { color: var(--muted); font-size: 12px; line-height: 1.5; }
 .rk-found li { border-style: dashed; border-color: var(--rc, var(--accent)); background: color-mix(in srgb, var(--rc, var(--accent)) 8%, var(--panel-2)); }
 .rk-found .rk-rank { font-size: 13.5px; color: var(--rc, var(--accent)); white-space: nowrap; } .rk-found .rk-item { grid-template-columns: 52px minmax(0, 1fr) auto; }
 .rk-of { grid-column: 2 / -1; font-size: 12px; color: var(--muted); }
