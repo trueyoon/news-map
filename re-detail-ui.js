@@ -39,6 +39,14 @@
 #detail .type-pick .lbl b { display: block; font-size: 13.5px; color: var(--text); margin-bottom: 2px; }
 #detail .type-pick .lbl span { font-size: 11.5px; }
 #detail .type-pick .chips button { padding: 7px 14px; font-size: 13.5px; font-weight: 600; border-radius: 10px; }
+/* 숫자 칸 테두리 색 (사용자 2026-12-17 "칸들이 가독성이 안 좋아 테두리에 색을"): 매매 금색 · 거래 수 보라 · 분양 분홍 · 전세 청록 · 역 하늘색 */
+:root { --dt-sale: #facc15; --dt-cnt: #a78bfa; --dt-new: #f472b6; --dt-jeon: #2dd4bf; --dt-stn: #38bdf8; }
+html[data-theme="light"] { --dt-sale: #d97706; --dt-cnt: #7c3aed; --dt-new: #db2777; --dt-jeon: #0f766e; --dt-stn: #0284c7; }
+#detail .tile[data-tone] { --tn: var(--dt-sale); border: 1.5px solid color-mix(in srgb, var(--tn) 55%, var(--line)); border-left: 5px solid var(--tn);
+  background: color-mix(in srgb, var(--tn) 7%, var(--panel-2)); }
+#detail .tile[data-tone] .lbl { color: var(--tn); font-weight: 700; }
+#detail .tile[data-tone="cnt"] { --tn: var(--dt-cnt); } #detail .tile[data-tone="new"] { --tn: var(--dt-new); }
+#detail .tile[data-tone="jeon"] { --tn: var(--dt-jeon); } #detail .tile[data-tone="stn"] { --tn: var(--dt-stn); }
 @container side (max-width: 520px) {
   #detail .dt-acts, #detail .dt-bstats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #detail .type-pick .chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -68,6 +76,16 @@
     b.classList.add("dt-raw"); b.before(g);
   }
 
+  // 칸 이름으로 색 정하기(전세가율 이름엔 '매매'도 들어 있어 전세를 먼저)
+  const TONE = [[/전세/, "jeon"], [/분양/, "new"], [/지하철|역까지/, "stn"], [/거래 수/, "cnt"], [/매매|중간값|1년 전|마지막/, "sale"]];
+  function tone(box) {
+    for (const t of box.querySelectorAll(".tile:not([data-tone])")) {
+      const l = t.querySelector(".lbl")?.textContent || "";
+      const hit = TONE.find(([re]) => re.test(l));
+      if (hit) t.dataset.tone = hit[1];
+    }
+  }
+  let watched = null;
   function arrange() {
     const box = document.getElementById("detail"), sub = box?.querySelector(":scope > p.sub");
     if (!box || !sub) return;
@@ -93,7 +111,10 @@
       statsOf(bld);
       new MutationObserver(() => statsOf(bld)).observe(bld, { childList: true });   // 건축물대장은 나중에 채워짐
     }
-    // ③ 면적 타입 제목
+    // ③ 숫자 칸 색 — 면적 타입을 바꾸면 칸이 새로 그려지고, 전세가율·역 칸은 나중에 붙으므로 계속 지켜봄
+    tone(box);
+    if (watched !== box) { watched = box; new MutationObserver(() => tone(box)).observe(box, { childList: true, subtree: true }); }
+    // ④ 면적 타입 제목
     const lbl = box.querySelector(":scope > .type-pick > .lbl");
     if (lbl && !lbl.querySelector("b")) {
       const [, note = lbl.textContent] = /^면적 타입\s*—\s*(.*)$/.exec(lbl.textContent) || [];
