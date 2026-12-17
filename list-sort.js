@@ -300,6 +300,10 @@
   const pxx = document.createElement("script");
   pxx.src = "px-extra.js";
   document.head.append(pxx);
+  // 🐾 쿼카 AI — 사이트 전용 AI 도우미(site-ai.js, 2026-12-17) — 오른쪽 아래 아이콘 → 대화 창, 서버 함수 site-ai 가 우리 자료를 찾아 답함
+  const qk = document.createElement("script");
+  qk.src = "site-ai.js";
+  document.head.append(qk);
   // 뉴스 → 부동산 페이지 잇기(re-link.js, 2026-11-23) — 서울·경기 부동산 소식 팝업에 "🏠 이 지역 부동산" 단추
   const rl = document.createElement("script");
   rl.src = "re-link.js";
