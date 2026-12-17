@@ -296,6 +296,10 @@
   const gp = document.createElement("script");
   gp.src = "gold-pair.js";
   document.head.append(gp);
+  // 수출입·계산값 카드에도 오름 초록·내림 노랑 테두리(px-extra.js, 2026-12-17) — 수출입은 지난달 같은 기간, 계산값은 전 날과 비교
+  const pxx = document.createElement("script");
+  pxx.src = "px-extra.js";
+  document.head.append(pxx);
   // 뉴스 → 부동산 페이지 잇기(re-link.js, 2026-11-23) — 서울·경기 부동산 소식 팝업에 "🏠 이 지역 부동산" 단추
   const rl = document.createElement("script");
   rl.src = "re-link.js";
