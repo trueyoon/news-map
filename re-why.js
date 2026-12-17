@@ -1,7 +1,7 @@
 // 💡 비싼 이유로 볼 만한 점 (2026-12-17 사용자 "비싼 아파트·빌라·오피스텔은 왜 비싼지 작은 코멘트 — 예: 재개발 호재, 역에서 가까움")
 // - re-impact.js 가 re-rank.js 앞에 불러옴. 순위 탭(비싼 순) 줄마다 꼬리표(WHY.rank), 단지 상세 화면에 한 칸(WHY 가 re:detail 로 붙임)
 // - 자료로 확인되는 것만: 동네 시세(re_monthly_stats) · 준공(새 집/재건축 연한) · 세대수·최고층(re_buildings) · 부동산 소식 제목에 그 동 이름(re_news_days) · 집 크기·대지지분·직거래(최근 12개월 실거래)
-//   미루어 본 것은 "추정" 이라고 적음. 역까지 거리·학군·조망은 자료가 없어 말하지 않음(K-apt 15058453·15057332 활용신청하면 역 거리 추가 가능)
+//   미루어 본 것은 "추정" 이라고 적음. 아파트는 역까지 걷는 시간(re-station.js, 10분 안일 때). 학군·조망은 자료가 없어 말하지 않음
 // ⚠️ 정규식에 (?<= (?<! 금지(옛 아이폰).
 (() => {
   if (typeof db === "undefined" || typeof el !== "function" || typeof SGG === "undefined" || typeof KIND === "undefined") return;
@@ -55,8 +55,10 @@
   }
   const buildings = (kind, rows) => read(db.from("re_buildings").select("sgg_cd,umd_nm,place_key,units,max_floor,match").eq("kind", kind).in("sgg_cd", [...new Set(rows.map(r => r.sgg_cd))]).in("place_key", [...new Set(rows.map(r => r.place_key))]).limit(1000)).then(d => new Map(d.map(b => [`${kind}|${b.sgg_cd}|${b.umd_nm}|${b.place_key}`, b])));
 
+  const stations = async (kind, rows) => (kind === "apt" && globalThis.STATION ? STATION.of(rows.map(r => r.place_key)) : null);
+
   /** 이유 목록. [{ tag 짧은 꼬리표, text 설명, cls: ""|"guess"(추정)|"care"(조심해서 볼 점), links }] — 힘이 센 순서 */
-  function reasons(p, { lv, bld, trades, nw }) {
+  function reasons(p, { lv, bld, trades, nw, st }) {
     const out = [], add = (tag, text, cls = "", links = null) => out.push({ tag, text, cls, links });
     const L = lv?.get(p.sgg_cd), mine = p.pyeong_12m, times = L && mine ? mine / L.v : null, age = p.build_year ? NOW - p.build_year : null;
     const areas = (trades || []).map(t => Number(t.excl_area)).filter(a => a > 0), area = med(areas) ?? (Number(p.last_area) || null), n = p.trades_12m ?? areas.length;
@@ -66,6 +68,7 @@
     else if (p.kind === "apt" && age >= 30) add(`재건축 연한 지남 (${age}년)`, `${p.build_year}년에 지어 ${age}년 됐어요. 재건축을 해 볼 수 있는 나이(30년)를 넘어서, 새 아파트가 될 기대가 값에 들어갔을 수 있어요.`, "guess");
     // 빌라: 같은 구 빌라보다 훨씬 비싼데 집이 작음 → 집보다 땅(입주권) 값으로 보임
     if (p.kind === "villa" && !N.redevelop.length && times >= 3 && area && area < 45) add("재개발 기대로 보임", `집은 작은데(전용 ${Math.round(area)}㎡) ${gu} 빌라 평당 중간값의 ${times.toFixed(1)}배예요. 이런 값은 재개발 뒤 새 아파트를 받을 권리를 기대한 경우가 많아요. 구역에 드는지는 구청에서 확인하세요.`, "guess");
+    if (st?.walk && st.walk_max <= 10) add(STATION.text(st), `${STATION.nameOf(st, true) || "지하철역"}까지 걸어서 ${st.walk} 거리예요(관리사무소가 적은 값). 역이 가까운 집은 보통 더 비싸게 팔려요.`);
     if (age != null && age <= 5) add(`새 ${kn} (${p.build_year}년)`, `${p.build_year}년에 지었어요. 같은 동네라도 새 집이 보통 더 비싸게 팔려요.`);
     else if (age != null && age <= 10 && p.kind === "apt") add(`10년 안 된 아파트`, `${p.build_year}년에 지어 비교적 새 아파트예요.`);
     if (L && L.rank <= (p.kind === "apt" ? 5 : 3)) add(`${gu} (${sido} ${L.rank}위)`, `${gu} 자체가 비싼 곳이에요. ${kn} 평당 중간값이 ${sido} ${L.of}곳 중 ${L.rank}위예요.`);
@@ -85,11 +88,11 @@
   async function rank(rows) {
     if (!rows.length) return new Map();
     const kind = rows[0].kind, nil = () => null;
-    const [lv, bld, tr, nw] = await Promise.all([levels(kind).catch(nil), buildings(kind, rows).catch(nil), tradeFacts(kind, rows).catch(nil), news().catch(nil)]);
-    return new Map(rows.map(p => [keyOf(p), reasons(p, { lv, bld: bld?.get(keyOf(p)), trades: tr?.get(keyOf(p)), nw })]));
+    const [lv, bld, tr, nw, st] = await Promise.all([levels(kind).catch(nil), buildings(kind, rows).catch(nil), tradeFacts(kind, rows).catch(nil), news().catch(nil), stations(kind, rows).catch(nil)]);
+    return new Map(rows.map(p => [keyOf(p), reasons(p, { lv, bld: bld?.get(keyOf(p)), trades: tr?.get(keyOf(p)), nw, st: st?.get(p.place_key) })]));
   }
-  /** 꼬리표 줄: 이유 3개 + 조심할 점 1개 */
-  function tags(res, max = 3) {
+  /** 꼬리표 줄: 이유 4개 + 조심할 점 1개 */
+  function tags(res, max = 4) {
     const d = el("span", "wy-tags"), good = res.list.filter(x => x.cls !== "care").slice(0, max), care = res.list.filter(x => x.cls === "care").slice(0, 1);
     for (const x of [...good, ...care]) { const t = el("span", `wy-tag ${x.cls}`, `${x.cls === "care" ? "⚠ " : ""}${x.tag}${x.cls === "guess" ? " · 추정" : ""}`); t.title = x.text; d.append(t); }
     return d;
@@ -106,9 +109,9 @@
       const q = { ...p, pyeong_12m: mine, trades_12m: rec.length }, nil = () => null;
       const lv = await levels(p.kind), L = lv.get(p.sgg_cd);
       if (!L || mine < L.v * 1.1 || my !== seq) return;
-      const [bld, nw, tr] = await Promise.all([buildings(p.kind, [p]).catch(nil), news().catch(nil), p.kind === "villa" ? tradeFacts("villa", [p]).then(m => m.get(keyOf(p))).catch(nil) : null]);
+      const [bld, nw, st, tr] = await Promise.all([buildings(p.kind, [p]).catch(nil), news().catch(nil), stations(p.kind, [p]).catch(nil), p.kind === "villa" ? tradeFacts("villa", [p]).then(m => m.get(keyOf(p))).catch(nil) : null]);
       if (my !== seq || !body.isConnected) return;
-      const R = reasons(q, { lv, bld: bld?.get(keyOf(p)), trades: tr || rec, nw });
+      const R = reasons(q, { lv, bld: bld?.get(keyOf(p)), trades: tr || rec, nw, st: st?.get(p.place_key) });
       const box = el("section", "panel wy"), gap = Math.round((mine / L.v - 1) * 100);
       const h = el("div", "wy-h"); h.append("💡 비싼 이유로 볼 만한 점 ", el("small", null, `${SGG[p.sgg_cd]?.name || ""} ${KIND[p.kind].name} 평당 중간값보다 ${gap >= 100 ? `${(mine / L.v).toFixed(1)}배` : `${gap}% 비쌈`}`)); box.append(h);
       const ul = el("ul", "wy-list");
@@ -118,7 +121,7 @@
         ul.append(li);
       }
       if (R.list.length) box.append(ul); else box.append(el("p", "wy-note", "가진 자료로는 또렷한 이유를 찾지 못했어요."));
-      box.append(el("p", "wy-note", "실거래·건축물대장·최근 두 달 소식으로 찾은 것이에요. 역까지 거리·학군·조망·집 상태는 아직 자료가 없어 넣지 않았어요. 투자 권유가 아니에요."));
+      box.append(el("p", "wy-note", `실거래·건축물대장·최근 두 달 소식으로 찾은 것이에요. ${p.kind === "apt" ? "" : "역까지 거리·"}학군·조망·집 상태는 자료가 없어 넣지 않았어요. 투자 권유가 아니에요.`));
       const rp = body.querySelector(".panel.rp"); if (rp) rp.before(box); else tiles.after(box);
     } catch (x) { console.warn("re-why", x); }
   });
