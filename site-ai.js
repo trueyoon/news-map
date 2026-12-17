@@ -3,9 +3,16 @@
 //   Claude 가 우리 DB(뉴스·시세·종목·ETF·공시·AI 예측)를 찾아 근거 링크와 함께 답함. 자료는 부른 사람 권한으로 읽음(회원에겐 운영자 전용 자료 안 보임).
 // - 대화 기록은 이 브라우저에만(localStorage quokkaChat). 서버는 내용을 저장하지 않음(횟수·비용만).
 // - 회원은 다른 AI 기능과 합쳐 하루 5번, 운영자는 이 도우미만 하루 30번. index.html 수정 없음(list-sort.js 가 불러옴).
+// - 2단계(같은 날): 부동산 페이지에도(re-impact.js 가 맨 마지막에 불러옴) — 부동산 도구(지역 시세·단지·소식·권역 예측·순위), 지금 보는 단지를 알려 줌.
 (() => {
   if (typeof db === "undefined" || typeof SUPABASE_URL === "undefined") return;
-  const KEY = "quokkaChat", MAXKEEP = 40;
+  const RE = /real-estate/.test(location.pathname);              // 부동산 페이지
+  const KEY = RE ? "quokkaChatRe" : "quokkaChat", MAXKEEP = 40;   // 대화는 페이지마다 따로
+  let curPlace = null;
+  if (RE && typeof openPlace === "function") {                    // 지금 보는 단지·건물 기억(가장 바깥에서 감쌈)
+    const base = openPlace;
+    openPlace = function (p) { curPlace = p; return base.apply(this, arguments); };
+  }
   const NS = "http://www.w3.org/2000/svg";
   const $q = s => document.querySelector(s);
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -122,7 +129,8 @@
     return box;
   }
 
-  const TOOLNAME = { search_news: "뉴스 검색", get_prices: "시세", find_stock: "종목·ETF", dart_filings: "공시", ai_forecasts: "AI 예측" };
+  const TOOLNAME = { search_news: "뉴스 검색", get_prices: "시세", find_stock: "종목·ETF", dart_filings: "공시", ai_forecasts: "AI 예측",
+    re_area_stats: "지역 시세", re_find_complex: "단지 정보", re_news: "부동산 소식", re_outlook: "권역 예측·금리", re_rank_regions: "시·구 순위" };
   function bubble(m) {
     if (m.role === "user") return mk("div", "qk-msg me", m.text);
     if (m.role === "error") return mk("div", "qk-msg err", m.text);
@@ -143,7 +151,7 @@
   const pane = mk("section", "qk-pane"); pane.hidden = true; pane.setAttribute("aria-label", "쿼카 AI 대화");
   const head = mk("div", "qk-head"), title = mk("div", "qk-t"), quota = mk("small");
   title.append(mk("b", null, "쿼카 AI"), quota);
-  quota.textContent = "이 사이트 자료(뉴스·시세·종목·공시·AI 예측)로 답해요";
+  quota.textContent = RE ? "이 사이트 부동산·뉴스 자료로 답해요" : "이 사이트 자료(뉴스·시세·종목·공시·AI 예측)로 답해요";
   const bNew = mk("button", null, "새 대화"), bClose = mk("button", null, "✕");
   bNew.type = bClose.type = "button"; bClose.setAttribute("aria-label", "닫기");
   head.append(quokka(34), title, bNew, bClose);
@@ -155,7 +163,14 @@
   pane.append(head, box, foot);
   document.body.append(pane, btn);
 
-  const EXAMPLES = ["오늘 코스피 움직임과 이유 정리해 줘", "반도체 관련 최근 소식 알려 줘", "삼성전자 최근 공시랑 주가 흐름은?", "AI 예측 이번 주 성적 어때?", "요즘 환율이 왜 이래?"];
+  const EXAMPLES = RE ? ["분당구 아파트 요즘 시세 흐름은?", "서울에서 1년간 가장 많이 오른 구는?", "전세가율 높아서 조심할 지역 알려 줘", "부동산 권역 예측이랑 금리 요약해 줘", "성남 재건축 소식 정리해 줘"]
+    : ["오늘 코스피 움직임과 이유 정리해 줘", "반도체 관련 최근 소식 알려 줘", "삼성전자 최근 공시랑 주가 흐름은?", "AI 예측 이번 주 성적 어때?", "요즘 환율이 왜 이래?"];
+  const detailOpen = () => RE && curPlace && document.getElementById("pane-detail") && !document.getElementById("pane-detail").hidden;
+  const placeNow = () => {
+    if (!detailOpen()) return "";
+    const d = document.getElementById("detail"), h = d?.querySelector("h2")?.innerText?.trim() || curPlace.name || "", sub = d?.querySelector(".sub")?.innerText?.trim() || "";
+    return `${h} — ${sub}`.slice(0, 280);
+  };
   const popupNow = () => {
     const p = $q(".maplibregl-popup-content");
     if (!p) return "";
@@ -167,11 +182,12 @@
     if (!log.length) {
       const intro = mk("div", "qk-intro");
       const hi = mk("p");
-      hi.append("안녕하세요! 저는 이 사이트 전용 AI ", mk("b", null, "쿼카"), "예요. 뉴스·시세·종목·ETF·공시·AI 예측 자료를 직접 찾아보고 근거 링크와 함께 답해요. 부동산은 다음 단계에서 붙어요.");
+      hi.append("안녕하세요! 저는 이 사이트 전용 AI ", mk("b", null, "쿼카"), RE ? "예요. 서울·경기 아파트·빌라·오피스텔 실거래·전세·월세, 단지 정보, 부동산 소식, 권역 AI 예측과 금리를 직접 찾아보고 답해요. 뉴스·시세 질문도 돼요."
+        : "예요. 뉴스·시세·종목·ETF·공시·AI 예측 자료를 직접 찾아보고 근거 링크와 함께 답해요. 부동산 페이지에서는 집값·전세도 물어볼 수 있어요.");
       hi.style.margin = "0";
       intro.append(hi);
       const chips = mk("div", "qk-chips");
-      const ex = popupNow() ? ["지금 열어 둔 기사 쉽게 설명해 줘", ...EXAMPLES.slice(0, 4)] : EXAMPLES;
+      const ex = detailOpen() ? ["지금 보는 단지 분석해 줘", ...EXAMPLES.slice(0, 4)] : !RE && popupNow() ? ["지금 열어 둔 기사 쉽게 설명해 줘", ...EXAMPLES.slice(0, 4)] : EXAMPLES;
       for (const q of ex) { const c = mk("button", null, q); c.type = "button"; c.onclick = () => ask(q); chips.append(c); }
       intro.append(chips);
       box.append(intro);
@@ -205,7 +221,9 @@
     try {
       const token = (await db.auth.getSession()).data.session?.access_token;
       if (!token) throw new Error("로그인이 필요해요. 다시 로그인한 뒤 물어봐 주세요.");
-      const context = { tab: document.getElementById("side")?.dataset.tab || "", popup: popupNow(), lang: typeof LANG === "string" ? LANG : "ko" };
+      const reTab = () => (detailOpen() ? "단지 상세" : document.querySelector(".side-tabs button[aria-selected=\"true\"]")?.textContent?.trim() || "");
+      const context = RE ? { page: "re", tab: reTab(), popup: popupNow(), place: placeNow(), lang: "ko" }
+        : { tab: document.getElementById("side")?.dataset.tab || "", popup: popupNow(), lang: typeof LANG === "string" ? LANG : "ko" };
       const r = await fetch(`${SUPABASE_URL}/functions/v1/site-ai?mode=ask`, { method: "POST",
         headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` },
         body: JSON.stringify({ question: q, history, context }) });
