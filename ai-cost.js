@@ -47,14 +47,15 @@
       ]);
       let fx = 0;
       try { const { data: p } = await db.from("latest_prices").select("value").eq("symbol", "USDKRW").maybeSingle(); fx = Number(p?.value) || 0; } catch { /* 원화 표시는 빼고 */ }
-      let names = {};
+      let names = {}, me = "";
       try {
         const { data: { session } } = await db.auth.getSession();
+        me = session?.user?.id || "";
         const r = await fetch(`${SUPABASE_URL}/functions/v1/members?mode=list`, { method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: `Bearer ${session.access_token}` }, body: "{}" });
         const j = await r.json();
         for (const m of j.members || []) names[m.user_id] = m.name || m.email;
       } catch { /* 이름 없이 */ }
-      data = { rows: parts.flat(), fx, names, cur };
+      data = { rows: parts.flat().map(r => (r.user && r.user === me ? { ...r, user: "owner" } : r)), fx, names, cur };   // 운영자 본인 id 도 "운영자(나)"
       loadedAt = Date.now();
       return data;
     })().finally(() => { loading = null; });
@@ -75,14 +76,16 @@
     const dayNo = Number(today.slice(8, 10)), nDays = daysIn(cur);
     const allDay = {};
     for (const r of d.rows) allDay[r.day] = (allDay[r.day] || 0) + r.usd;
-    let s7 = 0;
-    for (let i = 1; i <= 7; i++) s7 += allDay[kstDay(Date.now() - i * 24 * H)] || 0;
-    const perDay = s7 / 7;
+    // 자동 작업(아침 예측·돌아보기·부동산 예측·호재 글)은 매일 비슷 → 최근 7일 평균, 누를 때 쓰는 AI(쿼카 등)는 들쭉날쭉 → 최근 7일 평균을 따로
+    const isAuto = r => !r.key.startsWith("k:");
+    let a7 = 0, m7 = 0;
+    for (let i = 1; i <= 7; i++) { const k = kstDay(Date.now() - i * 24 * H); for (const r of d.rows) if (r.day === k) { if (isAuto(r)) a7 += r.usd; else m7 += r.usd; } }
+    const autoPerDay = a7 / 7, manualPerDay = m7 / 7, perDay = autoPerDay + manualPerDay;
     const todaySoFar = byDay[today] || 0;
     const projected = total - todaySoFar + perDay * (nDays - dayNo + 1);
     const byUser = {};
     for (const r of C) if (r.user) { const b = (byUser[r.user] ??= { usd: 0, n: 0 }); b.usd += r.usd; b.n++; }
-    return { cur, prev, total, prevTotal, byKey, byDay, perDay, projected, today, todaySoFar, nDays, dayNo, byUser };
+    return { cur, prev, total, prevTotal, byKey, byDay, perDay, autoPerDay, manualPerDay, projected, today, todaySoFar, nDays, dayNo, byUser };
   }
 
   const css = el("style");
@@ -154,7 +157,7 @@
       const now = el("i"); now.style.width = `${Math.min(100, s.total / lim * 100)}%`;
       bar.append(pj, now);
     }
-    pane.append(el("div", "ac-sub", `오늘 ${usd(s.todaySoFar)} · 최근 7일 하루 평균 ${usd(s.perDay)} · 이대로면 달 말 약 ${usd(s.projected)}${fx ? `(${won(s.projected, fx)})` : ""} · 지난달 ${usd(s.prevTotal)}`));
+    pane.append(el("div", "ac-sub", `오늘 ${usd(s.todaySoFar)} · 최근 7일 하루 평균 ${usd(s.perDay)}(자동 작업 ${usd(s.autoPerDay)} + 누를 때 쓰는 AI ${usd(s.manualPerDay)}) · 이대로면 달 말 약 ${usd(s.projected)}${fx ? `(${won(s.projected, fx)})` : ""} · 지난달 ${usd(s.prevTotal)}`));
     if (lv === "over") pane.append(el("div", "ac-alert over", `⛔ 이번 달 기록이 한도($${lim})에 닿았어요. Anthropic 이 막으면 쿼카·아침 예측 등 모든 AI 기능이 멈춰요 — 아래 링크에서 한도를 확인해 주세요.`));
     else if (lv === "warn") pane.append(el("div", "ac-alert warn", s.total >= lim * 0.8 ? `⚠️ 한도($${lim})의 80%를 넘었어요. 한도를 올리거나 쿼카·AI 분석을 조금 아껴 주세요.` : `⚠️ 지금 속도면 달 말에 한도($${lim})를 넘을 수 있어요(예상 ${usd(s.projected)}).`));
 
@@ -199,7 +202,7 @@
       const ut = pane.appendChild(el("table"));
       for (const [u, v] of users) {
         const tr = ut.appendChild(el("tr"));
-        tr.append(el("td", null, u === "owner" || !data.names[u] ? (u === "owner" ? "운영자(나)" : `회원 ${u.slice(0, 6)}`) : data.names[u]), el("td", "n", usd(v.usd)), el("td", "n ac-sub", `${v.n}번`));
+        tr.append(el("td", null, u === "owner" || !data.names[u] ? (u === "owner" ? "운영자(나)" : "회원(이름 모름)") : data.names[u]), el("td", "n", usd(v.usd)), el("td", "n ac-sub", `${v.n}번`));
       }
     }
     const note = pane.appendChild(el("div", "ac-note"));
