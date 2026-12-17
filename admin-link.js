@@ -21,7 +21,7 @@
   function place(session) {
     const out = document.getElementById("logout");
     if (!out) return;
-    if (!isOwner(session)) { btn?.remove(); btn = null; clearInterval(timer); return; }
+    if (!isOwner(session)) { btn?.remove(); btn = null; clearInterval(timer); globalThis.AICOST?.remove(); return; }
     if (btn) return;
     btn = document.createElement("a");
     btn.href = "admin.html"; btn.id = "adminLink"; btn.title = "회원 관리";
@@ -29,6 +29,9 @@
     btn.style.cssText = "text-decoration:none;white-space:nowrap";
     btn.querySelector("b").style.cssText = "color:var(--accent);margin-left:2px";
     out.before(btn);
+    // 💰 AI 비용 계기판(2026-12-18) — 운영자일 때만 파일을 불러옴, 회원 단추 바로 옆
+    if (globalThis.AICOST) globalThis.AICOST.place();
+    else if (!document.querySelector("script[src^='ai-cost.js']")) { const s = document.createElement("script"); s.src = "ai-cost.js"; document.head.append(s); }
     count();
     clearInterval(timer); timer = setInterval(count, 10 * 60e3);
   }
