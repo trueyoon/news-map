@@ -4,6 +4,7 @@
 // - 대화 기록은 이 브라우저에만(localStorage quokkaChat). 서버는 내용을 저장하지 않음(횟수·비용만).
 // - 회원은 다른 AI 기능과 합쳐 하루 5번, 운영자는 이 도우미만 하루 30번. index.html 수정 없음(list-sort.js 가 불러옴).
 // - 3단계(같은 날): 카드·기사마다 "🐾 쿼카에게 묻기" 단추(qk-ask.js 를 여기서 불러옴) — askAbout(질문, 카드 글).
+// - 답 저장(2026-12-18): 답마다 ⭐ 저장 → DB 표 qk_saved(자기 것만), 머리 [⭐ 저장한 답] 목록(펼치기·지우기). 표가 없으면 안내만.
 // - 2단계(같은 날): 부동산 페이지에도(re-impact.js 가 맨 마지막에 불러옴) — 부동산 도구(지역 시세·단지·소식·권역 예측·순위), 지금 보는 단지를 알려 줌.
 (() => {
   if (typeof db === "undefined" || typeof SUPABASE_URL === "undefined") return;
@@ -67,7 +68,7 @@
 .qk-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line, #374151);
   background: linear-gradient(90deg, rgba(196,154,114,.28), rgba(196,154,114,.06)); }
 .qk-head b { font-size: 15.5px; } .qk-head small { color: var(--muted, #9ca3af); font-size: 12px; display: block; }
-.qk-head .qk-t { flex: 1 1 auto; min-width: 0; }
+.qk-head .qk-t { flex: 1 1 auto; min-width: 0; } .qk-head .qk-t small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .qk-head button { white-space: nowrap; flex: 0 0 auto; background: transparent; border: 1px solid var(--line, #374151); color: inherit; border-radius: 8px; padding: 4px 8px; cursor: pointer; font-size: 12.5px; }
 .qk-log { flex: 1 1 auto; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .qk-msg { max-width: 92%; padding: 9px 12px; border-radius: 14px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
@@ -91,6 +92,15 @@
   border-radius: 10px; padding: 9px 10px; font: inherit; font-size: 14.5px; }
 .qk-row button { flex: 0 0 auto; height: 40px; padding: 0 14px; border-radius: 10px; border: 0; background: #a97f58; color: #fff; font-weight: 800; cursor: pointer; }
 .qk-row button:disabled { opacity: .5; cursor: default; }
+.qk-star { all: unset; cursor: pointer; margin-left: 8px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line, #374151); font-size: 11.5px; color: var(--text, #e5e7eb); }
+.qk-star:hover, .qk-star:focus-visible { border-color: #c49a72; } .qk-star.on { border-color: #f5b800; color: #f5b800; cursor: default; }
+.qk-head button.on { border-color: #f5b800; color: #f5b800; }
+.qk-sv { border: 1px solid var(--line, #374151); border-radius: 12px; background: var(--panel-2, #1f2937); }
+.qk-sv > summary { cursor: pointer; padding: 9px 12px; list-style: none; line-height: 1.45; } .qk-sv > summary::-webkit-details-marker { display: none; }
+.qk-sv > summary b { display: block; font-size: 14px; } .qk-sv > summary small { color: var(--muted, #9ca3af); font-size: 11.5px; }
+.qk-sv[open] > summary { border-bottom: 1px solid var(--line, #374151); }
+.qk-sv .qk-svb { padding: 9px 12px; line-height: 1.6; } .qk-sv .qk-svb p { margin: 0 0 6px; } .qk-sv .qk-svb ul { margin: 2px 0 6px; padding-left: 18px; } .qk-sv .qk-svb a { color: var(--accent, #818cf8); }
+.qk-sv .qk-del { all: unset; cursor: pointer; font-size: 12px; color: #ef4444; border: 1px solid rgba(239,68,68,.5); border-radius: 8px; padding: 2px 9px; margin-top: 6px; }
 .qk-note { font-size: 11px; color: var(--muted, #9ca3af); margin-top: 5px; }
 @media (max-width: 600px) {
   .qk-btn { width: 56px; height: 56px; right: 12px; bottom: 12px; }
@@ -131,8 +141,9 @@
   }
 
   const TOOLNAME = { search_news: "뉴스 검색", get_prices: "시세", find_stock: "종목·ETF", dart_filings: "공시", ai_forecasts: "AI 예측",
-    re_area_stats: "지역 시세", re_find_complex: "단지 정보", re_news: "부동산 소식", re_outlook: "권역 예측·금리", re_rank_regions: "시·구 순위" };
-  function bubble(m) {
+    re_area_stats: "지역 시세", re_find_complex: "단지 정보", re_news: "부동산 소식", re_outlook: "권역 예측·금리", re_rank_regions: "시·구 순위",
+    re_budget_search: "예산으로 찾기", past_market_move: "과거 비슷한 움직임", past_news_spike: "과거 뉴스 몰린 날" };
+  function bubble(m, i) {
     if (m.role === "user") return mk("div", "qk-msg me", m.text);
     if (m.role === "error") return mk("div", "qk-msg err", m.text);
     const wrap = mk("div", "qk-who"), b = mk("div", "qk-msg ai");
@@ -140,6 +151,20 @@
     if (m.tools?.length || m.cost != null) {
       const names = [...new Set((m.tools || []).map(t => TOOLNAME[t] || t))];
       b.append(mk("div", "qk-meta", [names.length ? `찾아본 자료: ${names.join(" · ")}` : "", m.at ? m.at : ""].filter(Boolean).join(" · ")));
+    }
+    // ⭐ 저장(바로 앞 질문과 함께)
+    const q = i > 0 && log[i - 1]?.role === "user" ? log[i - 1].text : "";
+    if (q) {
+      const st = mk("button", `qk-star${m.saved ? " on" : ""}`, m.saved ? "★ 저장됨" : "☆ 저장");
+      st.type = "button"; st.title = m.saved ? "저장한 답 목록에서 볼 수 있어요" : "이 답을 저장해 두고 휴대폰·PC 어디서나 다시 봐요";
+      st.onclick = async () => {
+        if (m.saved) return;
+        st.textContent = "저장 중…";
+        const { data, error } = await db.from("qk_saved").insert({ page: RE ? "re" : "news", question: q.slice(0, 2000), answer: String(m.text).slice(0, 20000), tools: m.tools || [], asked_at: m.ts || null }).select("id").single();
+        if (error) { st.textContent = /qk_saved|relation|schema cache/i.test(error.message) ? "저장 칸 준비 전(SQL 필요)" : `저장 못 함: ${error.message.slice(0, 40)}`; return; }
+        m.saved = data.id; save(); st.className = "qk-star on"; st.textContent = "★ 저장됨";
+      };
+      (b.querySelector(".qk-meta") || b.appendChild(mk("div", "qk-meta"))).append(st);
     }
     wrap.append(quokka(26), b);
     return wrap;
@@ -153,14 +178,14 @@
   const head = mk("div", "qk-head"), title = mk("div", "qk-t"), quota = mk("small");
   title.append(mk("b", null, "쿼카 AI"), quota);
   quota.textContent = RE ? "이 사이트 부동산·뉴스 자료로 답해요" : "이 사이트 자료(뉴스·시세·종목·공시·AI 예측)로 답해요";
-  const bNew = mk("button", null, "새 대화"), bClose = mk("button", null, "✕");
-  bNew.type = bClose.type = "button"; bClose.setAttribute("aria-label", "닫기");
-  head.append(quokka(34), title, bNew, bClose);
+  const bNew = mk("button", null, "새 대화"), bClose = mk("button", null, "✕"), bSaved = mk("button", null, "⭐ 저장한 답");
+  bNew.type = bClose.type = bSaved.type = "button"; bClose.setAttribute("aria-label", "닫기"); bSaved.title = "저장해 둔 답 보기(휴대폰·PC 같이)";
+  head.append(quokka(34), title, bSaved, bNew, bClose);
   const box = mk("div", "qk-log"); box.setAttribute("aria-live", "polite");
   const foot = mk("div", "qk-foot"), row = mk("div", "qk-row"), ta = mk("textarea"), send = mk("button", null, "보내기");
   ta.rows = 1; ta.placeholder = "무엇이든 물어보세요"; ta.title = "Enter 보내기 · Shift+Enter 줄바꿈"; ta.maxLength = 2000; send.type = "button";
   row.append(ta, send);
-  foot.append(row, mk("div", "qk-note", "답은 참고용이에요 · 투자 권유가 아니에요 · 대화는 이 브라우저에만 남아요"));
+  foot.append(row, mk("div", "qk-note", "답은 참고용이에요 · 투자 권유가 아니에요 · 대화는 이 브라우저에만, ☆ 저장한 답은 내 계정에 남아요"));
   pane.append(head, box, foot);
   document.body.append(pane, btn);
 
@@ -178,7 +203,40 @@
     const a = p.querySelector("a[href^='http']");
     return `${p.innerText.replace(/\s+/g, " ").trim().slice(0, 450)}${a ? ` (${a.href})` : ""}`;
   };
+  let view = "chat";
+  async function drawSaved() {
+    box.replaceChildren(mk("div", "qk-intro", "불러오는 중…"));
+    const { data, error } = await db.from("qk_saved").select("id,created_at,page,question,answer,tools").order("created_at", { ascending: false }).limit(300);
+    if (view !== "saved") return;
+    box.replaceChildren();
+    const top = mk("div", "qk-intro");
+    if (error) { top.textContent = /qk_saved|relation|schema cache/i.test(error.message) ? "저장 칸이 아직 준비되지 않았어요(운영자가 SQL 을 실행해야 해요)." : `불러오지 못했어요: ${error.message}`; box.append(top); return; }
+    top.textContent = data.length ? `저장한 답 ${data.length}개 · 누르면 펼쳐져요 · 휴대폰·PC 같이 보여요` : "아직 저장한 답이 없어요. 답 아래 ☆ 저장을 누르면 여기 모여요.";
+    box.append(top);
+    for (const r of data) {
+      const d = mk("details", "qk-sv"), s = mk("summary"), body = mk("div", "qk-svb");
+      const dt = new Date(r.created_at);
+      s.append(mk("b", null, r.question.length > 80 ? `${r.question.slice(0, 80)}…` : r.question),
+        mk("small", null, `${dt.getMonth() + 1}/${dt.getDate()} ${dt.getHours()}:${String(dt.getMinutes()).padStart(2, "0")} · ${r.page === "re" ? "부동산" : "뉴스 지도"}`));
+      body.append(rich(r.answer));
+      const names = [...new Set((r.tools || []).map(x => TOOLNAME[x] || x))];
+      if (names.length) body.append(mk("div", "qk-meta", `찾아본 자료: ${names.join(" · ")}`));
+      const del = mk("button", "qk-del", "🗑 지우기"); del.type = "button";
+      del.onclick = async () => {
+        if (!confirm("이 저장한 답을 지울까요? 되돌릴 수 없어요.")) return;
+        const { error: e2 } = await db.from("qk_saved").delete().eq("id", r.id);
+        if (e2) { del.textContent = `못 지움: ${e2.message.slice(0, 30)}`; return; }
+        for (const m of log) if (m.saved === r.id) m.saved = null;
+        save(); d.remove();
+      };
+      body.append(del);
+      d.append(s, body); box.append(d);
+    }
+  }
+  const setView = v => { view = v; bSaved.classList.toggle("on", v === "saved"); bSaved.textContent = v === "saved" ? "💬 대화로" : "⭐ 저장한 답"; if (v === "saved") drawSaved(); else draw(); };
+  bSaved.onclick = () => setView(view === "saved" ? "chat" : "saved");
   function draw() {
+    if (view === "saved") return;
     box.replaceChildren();
     if (!log.length) {
       const intro = mk("div", "qk-intro");
@@ -192,7 +250,7 @@
       for (const q of ex) { const c = mk("button", null, q); c.type = "button"; c.onclick = () => ask(q); chips.append(c); }
       intro.append(chips);
       box.append(intro);
-    } else for (const m of log) box.append(bubble(m));
+    } else log.forEach((m, i) => box.append(bubble(m, i)));
     box.scrollTop = box.scrollHeight;
   }
   const open = on => {
@@ -201,7 +259,7 @@
   };
   btn.onclick = () => open(pane.hidden);
   bClose.onclick = () => { open(false); btn.focus(); };
-  bNew.onclick = () => { if (busy) return; log = []; save(); draw(); ta.focus(); };
+  bNew.onclick = () => { if (busy) return; log = []; save(); setView("chat"); ta.focus(); };
   pane.addEventListener("keydown", e => { if (e.key === "Escape") { open(false); btn.focus(); } });
   ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(ta.value); } });
   ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = `${Math.min(120, ta.scrollHeight)}px`; });
@@ -212,6 +270,7 @@
   async function ask(q, card) {
     q = String(q || "").trim();
     if (!q || busy) return;
+    if (view !== "chat") setView("chat");
     busy = true; send.disabled = true; btn.classList.add("busy");
     ta.value = ""; ta.style.height = "auto";
     const history = log.filter(m => m.role === "user" || m.role === "ai").slice(-10).map(m => ({ role: m.role === "ai" ? "assistant" : "user", text: m.text }));
@@ -232,7 +291,7 @@
       const j = await r.json().catch(() => ({ error: `서버 응답을 읽지 못했어요 (${r.status})` }));
       if (!r.ok || j.error) throw new Error(j.error || `서버 오류 (${r.status})`);
       const d = new Date();
-      log.push({ role: "ai", text: j.answer, tools: (j.tools || []).map(t => t.name), at: `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`, cost: j.cost_usd });
+      log.push({ role: "ai", text: j.answer, ts: d.toISOString(), tools: (j.tools || []).map(t => t.name), at: `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`, cost: j.cost_usd });
       if (j.limit) quota.textContent = `오늘 ${j.used}/${j.limit}번 썼어요 · 이 사이트 자료로 답해요`;
     } catch (e) {
       log.push({ role: "error", text: `😢 ${e.message || e}` });
