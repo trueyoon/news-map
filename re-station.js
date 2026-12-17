@@ -15,12 +15,19 @@
     }
     return new Map(keys.filter(k => memo.get(k)).map(k => [k, memo.get(k)]));
   }
-  /** "대치" → "대치역". 여러 역이면 첫 역(all 이면 둘까지) */
+  /** 관리사무소마다 다르게 적은 역 이름 정리: "대치" "신답역, 답십리역" "2호선 왕십리역" "뚝섬역 8번출구/ 서울숲역" "종로 5가역" → 첫 역(all 이면 둘까지) */
   function nameOf(r, all = false) {
-    const xs = String(r?.station || "").split(/[,/·、]|\s{2,}/).map(s => s.trim()).filter(s => s && s.length <= 14).map(s => (/역$|역\(|\d$/.test(s) ? s : `${s}역`));
-    return xs.length ? (all ? xs.slice(0, 2).join("·") : xs[0]) : "";
+    const s = String(r?.station || "").replace(/\([^)]*\)/g, " ").replace(/종로\s+(\d)/g, "종로$1").replace(/\d+\s*번?\s*출구/g, " ").replace(/인천?\d호선|\d호선/g, " ");
+    const xs = [];
+    for (let w of s.split(/[^0-9a-zA-Z가-힣]+/)) {
+      w = w.replace(/역$/, "").replace(/^효창공원$/, "효창공원앞");
+      if (/^[가-힣]{2,9}$|^[가-힣]{2,}\d가$/.test(w) && !/^(경의|중앙|경춘|공항|신분당|수인|수인분당|분당|경강|서해|신림|우이신설|우이|김포|의정부|용인)$|선$|^(없음|도보|지하철|해당없음)$|출구|호선|공사|메트로|정류|버스/.test(w) && !xs.includes(w)) xs.push(w);
+    }
+    return (all ? xs.slice(0, 2) : xs.slice(0, 1)).map(x => `${x}역`).join("·");
   }
-  const text = r => `${nameOf(r) || "지하철역"} ${r.walk}`;
+  /** 역 이름이 없을 때 호선이라도(두 개까지일 때만 — 여럿이면 가까운 역이 아니라 근처 노선을 다 적은 것) */
+  const lineOf = r => { const xs = String(r?.line || "").split(/[,\s]+/).filter(x => /선$/.test(x)); return xs.length && xs.length <= 2 ? xs.join("·") : ""; };
+  const text = r => `${nameOf(r) || `${lineOf(r) ? `${lineOf(r)} ` : "지하철"}역`} ${r.walk}`;
   document.addEventListener("re:detail", async e => {
     const { p, tiles } = e.detail || {};
     if (p?.kind !== "apt" || !p.place_key || !tiles) return;
@@ -29,7 +36,7 @@
       if (!r || !tiles.isConnected) return;
       const t = el("article", "tile st-tile"), v = el("div", "val"), n = nameOf(r, true);
       v.append(`걸어서 ${r.walk}`);
-      t.append(el("div", "lbl", "🚇 지하철역까지"), v, el("div", "dlt", [n || "역 이름 없음", n && r.line && r.line.length <= 24 ? r.line : "", r.bus ? `버스 ${r.bus}` : ""].filter(Boolean).join(" · ")));
+      t.append(el("div", "lbl", "🚇 지하철역까지"), v, el("div", "dlt", [n, lineOf(r), r.bus ? `버스 ${r.bus}` : ""].filter(Boolean).join(" · ")));
       t.title = "관리사무소가 공동주택관리정보시스템에 적은 값이에요. 실제와 다를 수 있어요.";
       t.append(el("small", "st-src", "관리사무소가 적은 값"));
       tiles.append(t);

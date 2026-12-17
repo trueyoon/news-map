@@ -68,7 +68,7 @@
     else if (p.kind === "apt" && age >= 30) add(`재건축 연한 지남 (${age}년)`, `${p.build_year}년에 지어 ${age}년 됐어요. 재건축을 해 볼 수 있는 나이(30년)를 넘어서, 새 아파트가 될 기대가 값에 들어갔을 수 있어요.`, "guess");
     // 빌라: 같은 구 빌라보다 훨씬 비싼데 집이 작음 → 집보다 땅(입주권) 값으로 보임
     if (p.kind === "villa" && !N.redevelop.length && times >= 3 && area && area < 45) add("재개발 기대로 보임", `집은 작은데(전용 ${Math.round(area)}㎡) ${gu} 빌라 평당 중간값의 ${times.toFixed(1)}배예요. 이런 값은 재개발 뒤 새 아파트를 받을 권리를 기대한 경우가 많아요. 구역에 드는지는 구청에서 확인하세요.`, "guess");
-    if (st?.walk && st.walk_max <= 10) add(`${STATION.nameOf(st) || "역"} ${st.walk}`, `${STATION.nameOf(st, true) || "지하철역"}까지 걸어서 ${st.walk} 거리예요(관리사무소가 적은 값). 역이 가까운 집은 보통 더 비싸게 팔려요.`);
+    if (st?.walk && st.walk_max <= 10) add(STATION.text(st), `${STATION.nameOf(st, true) || "지하철역"}까지 걸어서 ${st.walk} 거리예요(관리사무소가 적은 값). 역이 가까운 집은 보통 더 비싸게 팔려요.`);
     if (age != null && age <= 5) add(`새 ${kn} (${p.build_year}년)`, `${p.build_year}년에 지었어요. 같은 동네라도 새 집이 보통 더 비싸게 팔려요.`);
     else if (age != null && age <= 10 && p.kind === "apt") add(`10년 안 된 아파트`, `${p.build_year}년에 지어 비교적 새 아파트예요.`);
     if (L && L.rank <= (p.kind === "apt" ? 5 : 3)) add(`${gu} (${sido} ${L.rank}위)`, `${gu} 자체가 비싼 곳이에요. ${kn} 평당 중간값이 ${sido} ${L.of}곳 중 ${L.rank}위예요.`);
