@@ -142,6 +142,9 @@
       ol.append(li);
     });
     out.replaceChildren(ol);
+    if (cat !== "dear" && rows[0].kind === "apt" && globalThis.STATION) STATION.of(rows.map(r => r.place_key)).then(m => {   // 🚇 역까지 걷는 시간(비싼 순은 이유 꼬리표에 있음)
+      for (const li of ol.children) { const s = m.get(li.dataset.k.split("|")[3]); if (s) li.querySelector(".rk-l").append(el("span", "st-chip", `🚇 ${STATION.text(s)}`)); }
+    }).catch(() => { /* 표가 아직 없음 */ });
   }
   let seq = 0;
   async function placeRank(out) {
