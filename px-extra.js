@@ -1,4 +1,4 @@
-// 시세 탭 "수출입"·"계산값" 카드에도 오름 초록·내림 노랑 테두리 (2026-12-17 사용자 요청 "수출입과 계산값도 테두리 처리")
+// 시세 탭 "수출입"·"계산값" 카드 + AI 판단 결과 탭 시세 카드에도 오름 초록·내림 노랑 테두리 (2026-12-17 사용자 요청 "수출입과 계산값도 테두리 처리")
 // - 다른 카드는 index.html 의 전일 대비(.dlt up/down)로 live-quotes.js CSS 가 테두리를 칠함. 이 두 묶음은 비교 줄이 없어서 칠해지지 않았음.
 // - 여기서 비교 줄(.dlt up/down/flat)을 하나 더 붙이면 같은 CSS 가 그대로 테두리·색 바탕을 줌(index.html 수정 없음, list-sort.js 가 불러옴).
 //   수출입: 이달 1일부터의 누계라 전일 대비가 없음 → **지난달 같은 기간**(1~10일 ↔ 1~10일, 1~20일 ↔ 1~20일, 말일 ↔ 말일) 누계와 견줌.
@@ -97,6 +97,18 @@
       }
     }
   }
+
+  // ③ AI 판단 결과 탭 "시세별 규칙상 기울기" 카드(reflect.js .rf-card): 카드 머리의 전일 대비(.rf-d up/down — 이미 일어난 움직임)로
+  //    시세 탭과 같은 테두리(오름 초록·내림 노랑)와 색 바탕 글씨. 규칙상 기울기(예측) 쪽은 매매 신호처럼 안 보이게 예전처럼 회색 그대로.
+  const css = document.createElement("style");
+  css.textContent = `
+#reflect .rf-card:has(.rf-d.up) { --lv: #22c55e; } #reflect .rf-card:has(.rf-d.down) { --lv: #facc15; }
+html[data-theme="light"] #reflect .rf-card:has(.rf-d.up) { --lv: #16a34a; } html[data-theme="light"] #reflect .rf-card:has(.rf-d.down) { --lv: #eab308; }
+#reflect .rf-card:has(.rf-d.up, .rf-d.down) { border-color: var(--lv); box-shadow: inset 4px 0 0 var(--lv); }
+#reflect .rf-d:is(.up, .down) { padding: 2px 8px; border-radius: 6px; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#reflect .rf-d.up { background: color-mix(in srgb, var(--up) 20%, transparent); }
+#reflect .rf-d.down { background: color-mix(in srgb, var(--down) 20%, transparent); }`;
+  document.head.append(css);
 
   let busy = false;
   function decorate() {
