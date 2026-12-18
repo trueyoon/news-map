@@ -128,7 +128,7 @@
       const D = await load();
       if (!pane.querySelector("#npBox") && grid.isConnected) grid.after(section(D));
     } catch (e) { console.warn("re-newsprice", e?.message || e); }
-    finally { busy = false; }
+    finally { busy = false; if (!grid.isConnected) attach(); }   // 받는 사이 탭이 다시 그려졌으면 새 자리에 다시(2026-12-18 — 안 하면 칸이 빠짐)
   }
   const watch = () => {
     const pane = document.getElementById("pane-impact");

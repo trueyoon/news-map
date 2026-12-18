@@ -6,6 +6,7 @@
 // - 3단계(같은 날): 카드·기사마다 "🐾 쿼카에게 묻기" 단추(qk-ask.js 를 여기서 불러옴) — askAbout(질문, 카드 글).
 // - 답 저장(2026-12-18): 답마다 ⭐ 저장 → DB 표 qk_saved(자기 것만), 머리 [⭐ 저장한 답] 목록(펼치기·지우기). 표가 없으면 안내만.
 // - 엑셀(2026-12-18): "엑셀로 줘" → 답 아래 [📥 엑셀 받기]. 표는 서버가 DB 그대로 채워 주고(files) 파일은 xlsx-lite.js 가 이 브라우저에서 만듦. 표는 기억에만(대화 기록엔 조건만) → 새로 연 뒤엔 mode=excel 로 다시 받음.
+// - 길 안내(2026-12-18): "전세가율은 어디서 봐?" → 답 속 [이름](go:열쇠) 가 단추가 되고, 누르면 그 화면을 열어 줌(guide-core.js 목록 · guide.js 여는 법).
 // - 2단계(같은 날): 부동산 페이지에도(re-impact.js 가 맨 마지막에 불러옴) — 부동산 도구(지역 시세·단지·소식·권역 예측·순위), 지금 보는 단지를 알려 줌.
 (() => {
   if (typeof db === "undefined" || typeof SUPABASE_URL === "undefined") return;
@@ -97,6 +98,8 @@
 .qk-xl { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 9px; width: 100%; margin-top: 8px; padding: 9px 12px; border-radius: 10px; border: 1px solid #16a34a; background: color-mix(in srgb, #16a34a 14%, transparent); font-size: 13px; line-height: 1.35; }
 .qk-xl b { display: block; overflow-wrap: anywhere; } .qk-xl small { color: var(--muted, #9ca3af); font-size: 11.5px; } .qk-xl > span:first-child { font-size: 20px; }
 .qk-xl:hover { background: color-mix(in srgb, #16a34a 24%, transparent); } .qk-xl:focus-visible { outline: 3px solid var(--accent, #6366f1); outline-offset: 2px; } .qk-xl[aria-busy="true"] { opacity: .6; cursor: progress; }
+.qk-go { display: inline-flex; align-items: center; gap: 6px; margin: 3px 4px 3px 0; padding: 7px 13px; border-radius: 999px; border: 1px solid #c49a72; background: color-mix(in srgb, #c49a72 22%, transparent); color: inherit; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; text-align: left; }
+.qk-go:hover { background: color-mix(in srgb, #c49a72 40%, transparent); } .qk-go:focus-visible { outline: 3px solid var(--accent, #6366f1); outline-offset: 2px; }
 .qk-star:hover, .qk-star:focus-visible { border-color: #c49a72; } .qk-star.on { border-color: #f5b800; color: #f5b800; cursor: default; }
 .qk-head button.on { border-color: #f5b800; color: #f5b800; }
 .qk-sv { border: 1px solid var(--line, #374151); border-radius: 12px; background: var(--panel-2, #1f2937); }
@@ -118,17 +121,25 @@
   try { log = JSON.parse(localStorage.getItem(KEY) || "[]").filter(m => m && m.text); } catch { log = []; }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(log.slice(-MAXKEEP))); } catch { /* 저장 못 함 */ } };
 
-  // ── 답 글 그리기(안전하게: **굵게**, [글](https 주소), "- " 목록만) ──
+  // ── 답 글 그리기(안전하게: **굵게**, [글](https 주소), [글](go:화면 열쇠), "- " 목록만) ──
   function inline(parent, text) {
-    const re = /\*\*([^*]+)\*\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+    const re = /\*\*([^*]+)\*\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+|go:[a-z0-9-]+)\)/g;
     let i = 0, m;
     while ((m = re.exec(text))) {
       if (m.index > i) parent.append(text.slice(i, m.index));
       if (m[1] != null) parent.append(mk("strong", null, m[1]));
+      else if (m[3].startsWith("go:")) parent.append(goBtn(m[2], m[3].slice(3)));
       else { const a = mk("a", null, m[2]); a.href = m[3]; a.target = "_blank"; a.rel = "noopener noreferrer"; parent.append(a); }
       i = re.lastIndex;
     }
     if (i < text.length) parent.append(text.slice(i));
+  }
+  // 길 안내 단추: 누르면 그 화면으로(guide.js)
+  function goBtn(name, id) {
+    const b = mk("button", "qk-go"); b.type = "button";
+    b.append(mk("span", null, "🧭"), mk("span", null, name)); b.title = "누르면 이 화면으로 가요";
+    b.onclick = () => globalThis.QKGUIDE?.go(id);
+    return b;
   }
   function rich(text) {
     const box = mk("div");
@@ -228,8 +239,8 @@
   pane.append(head, box, foot);
   document.body.append(pane, btn);
 
-  const EXAMPLES = RE ? ["분당구 아파트 요즘 시세 흐름은?", "서울에서 1년간 가장 많이 오른 구는?", "전세가율 높아서 조심할 지역 알려 줘", "부동산 권역 예측이랑 금리 요약해 줘", "성남 재건축 소식 정리해 줘", "분당구 10억 이하 아파트, 이름·매매가·역만 엑셀로"]
-    : ["오늘 코스피 움직임과 이유 정리해 줘", "반도체 관련 최근 소식 알려 줘", "삼성전자 최근 공시랑 주가 흐름은?", "AI 예측 이번 주 성적 어때?", "요즘 환율이 왜 이래?", "이번 주 반도체 뉴스 제목·링크만 엑셀로"];
+  const EXAMPLES = RE ? ["분당구 아파트 요즘 시세 흐름은?", "서울에서 1년간 가장 많이 오른 구는?", "전세가율 높아서 조심할 지역 알려 줘", "부동산 권역 예측이랑 금리 요약해 줘", "전세가율은 어디서 봐?", "분당구 10억 이하 아파트, 이름·매매가·역만 엑셀로"]
+    : ["오늘 코스피 움직임과 이유 정리해 줘", "반도체 관련 최근 소식 알려 줘", "삼성전자 최근 공시랑 주가 흐름은?", "AI 예측 이번 주 성적 어때?", "중요 공시는 어디서 봐?", "이번 주 반도체 뉴스 제목·링크만 엑셀로"];
   const detailOpen = () => RE && curPlace && document.getElementById("pane-detail") && !document.getElementById("pane-detail").hidden;
   const placeNow = () => {
     if (!detailOpen()) return "";
@@ -320,8 +331,8 @@
     try {
       const reTab = () => (detailOpen() ? "단지 상세" : document.querySelector(".side-tabs button[aria-selected=\"true\"]")?.textContent?.trim() || "");
       const pop = card || popupNow();   // 카드 단추로 물으면 그 카드 글
-      const context = RE ? { page: "re", tab: reTab(), popup: card || popupNow(), place: placeNow(), lang: "ko" }
-        : { tab: document.getElementById("side")?.dataset.tab || "", popup: pop, lang: typeof LANG === "string" ? LANG : "ko" };
+      const context = RE ? { page: "re", tab: reTab(), popup: card || popupNow(), place: placeNow(), lang: "ko", guide: true }
+        : { tab: document.getElementById("side")?.dataset.tab || "", popup: pop, lang: typeof LANG === "string" ? LANG : "ko", guide: true };
       const j = await callAi("ask", { question: q, history, context });
       const d = new Date(), files = (j.files || []).map(f => { const keep = { title: f.title, filename: f.filename, spec: f.spec, rows: f.rows, cut: f.cut, tabs: f.tabs }; sheetsOf.set(keep, f); return keep; });
       log.push({ role: "ai", text: j.answer, ts: d.toISOString(), tools: (j.tools || []).map(t => t.name), ...(files.length ? { files } : {}), at: `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`, cost: j.cost_usd });
@@ -340,6 +351,7 @@
   if (app) new MutationObserver(sync).observe(app, { attributes: true, attributeFilter: ["hidden", "style", "class"] });
   sync();
   const askAbout = (q, card) => { open(true); if (busy) return; ask(q, String(card || "").slice(0, 590)); };
-  globalThis.QUOKKA = { open: () => open(true), ask, askAbout };
+  globalThis.QUOKKA = { open: () => open(true), close: () => open(false), saved: () => { open(true); setView("saved"); }, ask, askAbout };
   { const s = document.createElement("script"); s.src = "qk-ask.js"; document.head.append(s); }   // 3단계 카드 단추
+  for (const f of ["guide-core.js", "guide.js"]) { const s = document.createElement("script"); s.src = f; s.async = false; document.head.append(s); }   // 길 안내(순서대로)
 })();
