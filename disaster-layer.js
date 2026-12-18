@@ -16,7 +16,7 @@
 // - 누르기(2026-12-18 사용자 "내용도 지역도 알 수 없다 — 아이콘을 누르면 정보가 나오게"): 재난 정보가 뉴스보다 먼저, 지역·내용은 dz-place.js 로 한국어,
 //   가까운 도시(지도 글자)·서울에서 거리·쉬운 설명·관련 소식 3개·겹친 뉴스 보기 단추, 여러 개 겹치면 ‹ › 로 넘기기, 마우스를 올리면 한 줄 설명
 // - 확인된 산불·폭설(2026-12-18 사용자 "열원이라는 말이 애매 — 진짜 산불이 나고 진짜 폭설이 일어나는 지역을 알고 싶다"): 표 dz_confirmed(30분마다 — 미국·호주 소방 기관, 미국·일본 기상청,
-//   활용신청 뒤 산림청·한국 기상청) = 흰 테두리 큰 아이콘 + 넓이(ha)·24시간 온 눈(cm). 공식 자료가 없는 나라는 뉴스 제목으로(작은 아이콘). 열원은 이름을 "위성 감지(미확인)"로, 처음엔 꺼 둠
+//   한국 기상청 대설특보) = 흰 테두리 큰 아이콘 + 넓이(ha)·24시간 온 눈(cm). 공식 자료가 없는 나라는 뉴스 제목으로(작은 아이콘). 열원은 이름을 "위성 감지(미확인)"로, 처음엔 꺼 둠
 // index.html 맨 아래 <script src="disaster-layer.js"></script> 한 줄로 불러옴. index.html 의 addNewsLayers()·applyStatic()·load() 를 감쌈.
 (() => {
   if (typeof addNewsLayers !== "function") return;     // index.html 이 바뀌어 없으면 아무것도 안 함(뉴스 화면은 그대로)
@@ -37,7 +37,7 @@
       windK: "바람 범위", windLv: ["시속 60km+", "90km+", "120km+"],
       cat: { TD: "열대저압부", TS: "열대폭풍", TY: "태풍", ST: "강한 태풍(3등급 이상)" },
       fire: "산불", flood: "홍수", cold: "폭설·한파", fireT: "진짜 난 산불 — 큰 아이콘 = 소방·산림 기관이 확인한 곳(미국·호주 등), 작은 아이콘 = 뉴스 제목 기준(고른 기간)", floodT: "실제로 난 홍수·침수와 홍수 경보 소식 (뉴스 제목 기준, 고른 기간) — 대책·복구 지원 기사는 빼요",
-      coldT: "진짜 눈이 많이 온 곳 — 큰 아이콘 = 기상 기관이 잰 24시간 눈 5cm 이상(미국·일본 등), 작은 아이콘 = 폭설·한파 뉴스(고른 기간)", detail: "재난 종류", other: "기타", heatN: "위성 감지(미확인)", lowConf: "신뢰도 보통 (한국·일본 주변만 함께 보여 줘요)", newsBased: "뉴스 제목으로 고른 소식이에요.",
+      coldT: "진짜 눈이 많이 온 곳 — 큰 아이콘 = 기상 기관이 잰 24시간 눈 5cm 이상(미국·일본)이나 대설특보(한국), 작은 아이콘 = 폭설·한파 뉴스(고른 기간)", detail: "재난 종류", other: "기타", heatN: "위성 감지(미확인)", lowConf: "신뢰도 보통 (한국·일본 주변만 함께 보여 줘요)", newsBased: "뉴스 제목으로 고른 소식이에요.",
       key: "큰 아이콘 = 공식 확인 · 작은 아이콘 = 뉴스", cFire: "확인된 산불", cSnow: "실제로 온 눈", cWarn: "대설경보가 내려진 곳", cAdv: "대설주의보가 내려진 곳", stK: "상태", sizeK: "탄 넓이", soccer: "축구장 약 {n}개", contK: "진화율", newK: "24시간 온 눈", depthK: "쌓인 깊이", causeK: "원인",
       st: { active: "🔴 아직 타는 중", controlled: "🟠 불길은 잡힘 (지켜보는 중)", out: "⚪ 불이 꺼짐", measured: "실제로 잰 값", warning: "대설경보", advisory: "대설주의보" },
       snowSay: { 1: "우리나라 대설주의보 기준(5cm)을 넘는 눈이에요.", 2: "하루 10cm 넘게 온 많은 눈이에요. 길이 막히거나 미끄러울 수 있어요.", 3: "하루 20cm 넘게 온 폭설이에요. 우리나라 대설경보 기준과 같아요." }, h24: "24시간" },
@@ -536,7 +536,7 @@
   // ── 확인된 산불·눈 카드 ──
   const US_KO = { AL: "앨라배마", AK: "알래스카", AZ: "애리조나", AR: "아칸소", CA: "캘리포니아", CO: "콜로라도", CT: "코네티컷", DE: "델라웨어", FL: "플로리다", GA: "조지아", HI: "하와이", ID: "아이다호", IL: "일리노이", IN: "인디애나", IA: "아이오와", KS: "캔자스", KY: "켄터키", LA: "루이지애나", ME: "메인", MD: "메릴랜드", MA: "매사추세츠", MI: "미시간", MN: "미네소타", MS: "미시시피", MO: "미주리", MT: "몬태나", NE: "네브래스카", NV: "네바다", NH: "뉴햄프셔", NJ: "뉴저지", NM: "뉴멕시코", NY: "뉴욕", NC: "노스캐롤라이나", ND: "노스다코타", OH: "오하이오", OK: "오클라호마", OR: "오리건", PA: "펜실베이니아", RI: "로드아일랜드", SC: "사우스캐롤라이나", SD: "사우스다코타", TN: "테네시", TX: "텍사스", UT: "유타", VT: "버몬트", VA: "버지니아", WA: "워싱턴주", WV: "웨스트버지니아", WI: "위스콘신", WY: "와이오밍" };
   const CNAME = { US: ["미국", "USA", "アメリカ"], AU: ["호주", "Australia", "オーストラリア"], JP: ["일본", "Japan", "日本"], KR: ["한국", "South Korea", "韓国"] };
-  const CSRC = { nifc: "National Interagency Fire Center (WFIGS)", nsw: "NSW Rural Fire Service (CC BY)", qld: "Queensland Fire Department (CC BY 4.0)", nws: "NOAA / National Weather Service", jma: "気象庁ホームページ (アメダス) を加工して作成", kfs: "산림청 산불발생통계", kma: "기상청 기상특보" };
+  const CSRC = { nifc: "National Interagency Fire Center (WFIGS)", nsw: "NSW Rural Fire Service (CC BY)", qld: "Queensland Fire Department (CC BY 4.0)", nws: "NOAA / National Weather Service", jma: "気象庁ホームページ (アメダス) を加工して作成", kma: "기상청 기상특보" };
   const confTitle = r => r.kind === "fire" ? tx("cFire") : r.status === "warning" ? tx("cWarn") : r.status === "advisory" ? tx("cAdv") : tx("cSnow");
   function confWhere(r) {
     const c = (CNAME[r.iso2] || [r.iso2])[{ en: 1, ja: 2 }[LANG] || 0] || "", st = r.iso2 === "US" ? (String(r.place || "").match(/([A-Z]{2})$/) || [])[1] : null;
