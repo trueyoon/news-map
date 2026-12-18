@@ -20,7 +20,9 @@
       q: el => `지금 보는 ${firstLine(el.querySelector("h2")) || "단지"} 분석해 줘 — 크기별 시세·전세가율·동네 소식·권역 예측까지`, ctx: () => "" },
     { sel: ".gn-card:not(.cover)", q: el => `이 호재가 집값에 어떻게 이어질 수 있는지, 그 지역 시세·거래와 함께 알려 줘: ${firstLine(el.querySelector("h3, .gn-title, b") || el)}` },
   ] : [
-    { sel: ".maplibregl-popup-content .card", label: "🐾 쿼카에게 이 기사 묻기", wide: true,
+    { sel: ".maplibregl-popup-content .dz-card", label: "🐾 쿼카에게 이 재난 묻기", wide: true,
+      q: el => `이 재난이 지금 어떤 상황인지 쉽게 설명하고, 경제·시세에 닿을 만한 점이 있으면 알려 줘: ${firstLine(el.querySelector(".title"))} ${firstLine(el.querySelector(".dz-where"))}` },
+    { sel: ".maplibregl-popup-content .card:not(.dz-card)", label: "🐾 쿼카에게 이 기사 묻기", wide: true,
       q: el => `이 기사가 무슨 뜻인지 쉽게 설명하고, 어떤 시세·종목·ETF에 닿을 수 있는지 알려 줘: ${firstLine(el.querySelector(".title") || el)}` },
     { sel: "#market article.stk-tile", q: el => `${firstLine(el.querySelector(".lbl a") || el)} 요즘 왜 뉴스에 나와? 최근 공시·주가 흐름과 함께 정리해 줘` },
     { sel: "#market article.etf-tile", q: el => `${firstLine(el.querySelector(".lbl a") || el)} — 관련 뉴스 주제와 최근 값 흐름을 이어서 설명해 줘` },
