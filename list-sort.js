@@ -332,6 +332,10 @@
   const cc = document.createElement("script");
   cc.src = "card-colors.js"; cc.async = false;
   document.head.append(cc);
+  // 시세 탭 중요 공시를 누르면 "공시 자세히" 칸(dart-detail.js, 2026-12-18) — 공시 원문·회사 정보·최근 공시·관련 뉴스
+  const dd = document.createElement("script");
+  dd.src = "dart-detail.js";
+  document.head.append(dd);
   // 운영자에게만 "👥 회원" 단추(admin-link.js, 2026-12-06) — 가입 신청 승인·회원 정지는 admin.html
   const ad = document.createElement("script");
   ad.src = "admin-link.js";
