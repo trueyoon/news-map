@@ -5,6 +5,7 @@
 // - 회원은 다른 AI 기능과 합쳐 하루 5번, 운영자는 이 도우미만 하루 30번. index.html 수정 없음(list-sort.js 가 불러옴).
 // - 3단계(같은 날): 카드·기사마다 "🐾 쿼카에게 묻기" 단추(qk-ask.js 를 여기서 불러옴) — askAbout(질문, 카드 글).
 // - 답 저장(2026-12-18): 답마다 ⭐ 저장 → DB 표 qk_saved(자기 것만), 머리 [⭐ 저장한 답] 목록(펼치기·지우기). 표가 없으면 안내만.
+// - 엑셀(2026-12-18): "엑셀로 줘" → 답 아래 [📥 엑셀 받기]. 표는 서버가 DB 그대로 채워 주고(files) 파일은 xlsx-lite.js 가 이 브라우저에서 만듦. 표는 기억에만(대화 기록엔 조건만) → 새로 연 뒤엔 mode=excel 로 다시 받음.
 // - 2단계(같은 날): 부동산 페이지에도(re-impact.js 가 맨 마지막에 불러옴) — 부동산 도구(지역 시세·단지·소식·권역 예측·순위), 지금 보는 단지를 알려 줌.
 (() => {
   if (typeof db === "undefined" || typeof SUPABASE_URL === "undefined") return;
@@ -93,6 +94,9 @@
 .qk-row button { flex: 0 0 auto; height: 40px; padding: 0 14px; border-radius: 10px; border: 0; background: #a97f58; color: #fff; font-weight: 800; cursor: pointer; }
 .qk-row button:disabled { opacity: .5; cursor: default; }
 .qk-star { all: unset; cursor: pointer; margin-left: 8px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line, #374151); font-size: 11.5px; color: var(--text, #e5e7eb); }
+.qk-xl { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 9px; width: 100%; margin-top: 8px; padding: 9px 12px; border-radius: 10px; border: 1px solid #16a34a; background: color-mix(in srgb, #16a34a 14%, transparent); font-size: 13px; line-height: 1.35; }
+.qk-xl b { display: block; overflow-wrap: anywhere; } .qk-xl small { color: var(--muted, #9ca3af); font-size: 11.5px; } .qk-xl > span:first-child { font-size: 20px; }
+.qk-xl:hover { background: color-mix(in srgb, #16a34a 24%, transparent); } .qk-xl:focus-visible { outline: 3px solid var(--accent, #6366f1); outline-offset: 2px; } .qk-xl[aria-busy="true"] { opacity: .6; cursor: progress; }
 .qk-star:hover, .qk-star:focus-visible { border-color: #c49a72; } .qk-star.on { border-color: #f5b800; color: #f5b800; cursor: default; }
 .qk-head button.on { border-color: #f5b800; color: #f5b800; }
 .qk-sv { border: 1px solid var(--line, #374151); border-radius: 12px; background: var(--panel-2, #1f2937); }
@@ -142,12 +146,47 @@
 
   const TOOLNAME = { search_news: "뉴스 검색", get_prices: "시세", find_stock: "종목·ETF", dart_filings: "공시", ai_forecasts: "AI 예측",
     re_area_stats: "지역 시세", re_find_complex: "단지 정보", re_news: "부동산 소식", re_outlook: "권역 예측·금리", re_rank_regions: "시·구 순위",
-    re_budget_search: "예산으로 찾기", past_market_move: "과거 비슷한 움직임", past_news_spike: "과거 뉴스 몰린 날" };
+    re_budget_search: "예산으로 찾기", past_market_move: "과거 비슷한 움직임", past_news_spike: "과거 뉴스 몰린 날", make_excel: "엑셀 만들기" };
+  // ── 엑셀 받기 ──
+  const sheetsOf = new WeakMap();                                  // 대화 줄의 파일 → 표(기억에만)
+  let xlLib = null;
+  const loadXl = () => (xlLib ??= new Promise((ok, no) => {
+    if (globalThis.XLSXL) return ok();
+    const s = document.createElement("script"); s.src = "xlsx-lite.js"; s.onload = ok; s.onerror = () => { xlLib = null; no(new Error("엑셀 만드는 파일을 못 불러왔어요")); }; document.head.append(s);
+  }));
+  async function callAi(mode, body) {
+    const token = (await db.auth.getSession()).data.session?.access_token;
+    if (!token) throw new Error("로그인이 필요해요. 다시 로그인한 뒤 해 봐 주세요.");
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/site-ai?mode=${mode}`, { method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({ error: `서버 응답을 읽지 못했어요 (${r.status})` }));
+    if (!r.ok || j.error) throw new Error(j.error || `서버 오류 (${r.status})`);
+    return j;
+  }
+  function excelBtn(f) {
+    const b = mk("button", "qk-xl"), t = mk("span"), sub = mk("small");
+    b.type = "button"; b.append(mk("span", null, "📥"), t); t.append(mk("b", null, `엑셀 받기 — ${f.title}`), sub);
+    const info = sub.textContent = `${Number(f.rows).toLocaleString()}줄${f.cut ? " (최대 줄 수 안에서)" : ""}${f.tabs > 1 ? ` · 시트 ${f.tabs}개` : ""} · .xlsx`;
+    b.onclick = async () => {
+      if (b.getAttribute("aria-busy") === "true") return;
+      b.setAttribute("aria-busy", "true"); sub.textContent = "파일 만드는 중…";
+      try {
+        await loadXl();
+        let file = sheetsOf.get(f);
+        if (!file) { file = (await callAi("excel", { spec: f.spec })).file; sheetsOf.set(f, file); }
+        await XLSXL.download(file);
+        sub.textContent = `✓ 내려받았어요 · ${file.filename}`;
+      } catch (e) { sub.textContent = `😢 ${e.message || e} · 다시 눌러 보세요 (${info})`; }
+      b.removeAttribute("aria-busy");
+    };
+    return b;
+  }
   function bubble(m, i) {
     if (m.role === "user") return mk("div", "qk-msg me", m.text);
     if (m.role === "error") return mk("div", "qk-msg err", m.text);
     const wrap = mk("div", "qk-who"), b = mk("div", "qk-msg ai");
     b.append(rich(m.text));
+    for (const f of m.files || []) b.append(excelBtn(f));
     if (m.tools?.length || m.cost != null) {
       const names = [...new Set((m.tools || []).map(t => TOOLNAME[t] || t))];
       b.append(mk("div", "qk-meta", [names.length ? `찾아본 자료: ${names.join(" · ")}` : "", m.at ? m.at : ""].filter(Boolean).join(" · ")));
@@ -189,8 +228,8 @@
   pane.append(head, box, foot);
   document.body.append(pane, btn);
 
-  const EXAMPLES = RE ? ["분당구 아파트 요즘 시세 흐름은?", "서울에서 1년간 가장 많이 오른 구는?", "전세가율 높아서 조심할 지역 알려 줘", "부동산 권역 예측이랑 금리 요약해 줘", "성남 재건축 소식 정리해 줘"]
-    : ["오늘 코스피 움직임과 이유 정리해 줘", "반도체 관련 최근 소식 알려 줘", "삼성전자 최근 공시랑 주가 흐름은?", "AI 예측 이번 주 성적 어때?", "요즘 환율이 왜 이래?"];
+  const EXAMPLES = RE ? ["분당구 아파트 요즘 시세 흐름은?", "서울에서 1년간 가장 많이 오른 구는?", "전세가율 높아서 조심할 지역 알려 줘", "부동산 권역 예측이랑 금리 요약해 줘", "성남 재건축 소식 정리해 줘", "분당구 10억 이하 아파트, 이름·매매가·역만 엑셀로"]
+    : ["오늘 코스피 움직임과 이유 정리해 줘", "반도체 관련 최근 소식 알려 줘", "삼성전자 최근 공시랑 주가 흐름은?", "AI 예측 이번 주 성적 어때?", "요즘 환율이 왜 이래?", "이번 주 반도체 뉴스 제목·링크만 엑셀로"];
   const detailOpen = () => RE && curPlace && document.getElementById("pane-detail") && !document.getElementById("pane-detail").hidden;
   const placeNow = () => {
     if (!detailOpen()) return "";
@@ -279,19 +318,13 @@
     wait.append(quokka(26), wb); box.append(wait); box.scrollTop = box.scrollHeight;
     const t0 = Date.now(), tick = setInterval(() => { wb.textContent = `🐾 자료 찾는 중… ${Math.round((Date.now() - t0) / 1000)}초`; }, 1000);
     try {
-      const token = (await db.auth.getSession()).data.session?.access_token;
-      if (!token) throw new Error("로그인이 필요해요. 다시 로그인한 뒤 물어봐 주세요.");
       const reTab = () => (detailOpen() ? "단지 상세" : document.querySelector(".side-tabs button[aria-selected=\"true\"]")?.textContent?.trim() || "");
       const pop = card || popupNow();   // 카드 단추로 물으면 그 카드 글
       const context = RE ? { page: "re", tab: reTab(), popup: card || popupNow(), place: placeNow(), lang: "ko" }
         : { tab: document.getElementById("side")?.dataset.tab || "", popup: pop, lang: typeof LANG === "string" ? LANG : "ko" };
-      const r = await fetch(`${SUPABASE_URL}/functions/v1/site-ai?mode=ask`, { method: "POST",
-        headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ question: q, history, context }) });
-      const j = await r.json().catch(() => ({ error: `서버 응답을 읽지 못했어요 (${r.status})` }));
-      if (!r.ok || j.error) throw new Error(j.error || `서버 오류 (${r.status})`);
-      const d = new Date();
-      log.push({ role: "ai", text: j.answer, ts: d.toISOString(), tools: (j.tools || []).map(t => t.name), at: `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`, cost: j.cost_usd });
+      const j = await callAi("ask", { question: q, history, context });
+      const d = new Date(), files = (j.files || []).map(f => { const keep = { title: f.title, filename: f.filename, spec: f.spec, rows: f.rows, cut: f.cut, tabs: f.tabs }; sheetsOf.set(keep, f); return keep; });
+      log.push({ role: "ai", text: j.answer, ts: d.toISOString(), tools: (j.tools || []).map(t => t.name), ...(files.length ? { files } : {}), at: `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`, cost: j.cost_usd });
       if (j.limit) quota.textContent = `오늘 ${j.used}/${j.limit}번 썼어요 · 이 사이트 자료로 답해요`;
     } catch (e) {
       log.push({ role: "error", text: `😢 ${e.message || e}` });
