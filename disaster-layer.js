@@ -34,8 +34,8 @@
       windMax: "바람 시속 {n}km 넘는 범위", sameAll: "진로 내내 같은 세기", tcHint: "🌀 [태풍] 버튼을 켜면 진로와 가장 센 곳이 지도에 보여요", noTc: "지금 진행 중인 태풍이 없어요",
       windK: "바람 범위", windLv: ["시속 60km+", "90km+", "120km+"],
       cat: { TD: "열대저압부", TS: "열대폭풍", TY: "태풍", ST: "강한 태풍(3등급 이상)" },
-      fire: "산불", flood: "홍수", cold: "한파", fireT: "산불 소식 (뉴스 제목 기준, 고른 기간) — 산·들·숲 불만, 건물 화재는 빼요", floodT: "홍수·침수 소식 (뉴스 제목 기준, 고른 기간)",
-      coldT: "한파·폭설 소식 (뉴스 제목 기준, 고른 기간)", detail: "재난 종류", other: "기타", heatN: "열원", lowConf: "신뢰도 보통 (한국·일본 주변만 함께 보여 줘요)", newsBased: "뉴스 제목으로 고른 소식이에요." },
+      fire: "산불", flood: "홍수", cold: "한파", fireT: "실제로 난 산불 소식 (뉴스 제목 기준, 고른 기간) — 대책·지원·연구 기사와 건물 화재는 빼요", floodT: "실제로 난 홍수·침수와 홍수 경보 소식 (뉴스 제목 기준, 고른 기간) — 대책·복구 지원 기사는 빼요",
+      coldT: "실제 한파·폭설과 특보 소식 (뉴스 제목 기준, 고른 기간) — 대비·점검 기사는 빼요", detail: "재난 종류", other: "기타", heatN: "열원", lowConf: "신뢰도 보통 (한국·일본 주변만 함께 보여 줘요)", newsBased: "뉴스 제목으로 고른 소식이에요." },
     en: { quake: "Quakes", alert: "Alerts", heat: "Heat", quakeT: "Earthquakes (USGS, M2.5+) — size = magnitude, color = PAGER impact level",
       alertT: "Ongoing disaster alerts (GDACS) — cyclones, floods, volcanoes, droughts, large fires and quakes. Color = alert level", heatT: "Satellite heat detections (NASA FIRMS, last 24 h) — wildfires, crop burning, industry",
       mag: "Magnitude", depth: "Depth", pager: "PAGER level", pagerV: { green: "Green (low)", yellow: "Yellow", orange: "Orange", red: "Red (high)" }, noPager: "not yet",
@@ -51,7 +51,7 @@
       windMax: "Winds over {n} km/h", sameAll: "Same strength along the track", tcHint: "🌀 Turn on [Cyclones] to see the track and strongest area", noTc: "No active cyclones right now",
       windK: "Wind area", windLv: ["60 km/h+", "90+", "120+"],
       cat: { TD: "Tropical depression", TS: "Tropical storm", TY: "Typhoon/hurricane", ST: "Strong (Cat 3+)" },
-      fire: "Wildfire", flood: "Flood", cold: "Cold", fireT: "Wildfire news (from headlines, selected period) — outdoor fires only", floodT: "Flood news (from headlines, selected period)",
+      fire: "Wildfire", flood: "Flood", cold: "Cold", fireT: "Wildfires actually burning (from headlines, selected period) — no policy, aid or research stories", floodT: "Flood news (from headlines, selected period)",
       coldT: "Cold wave & snow news (from headlines, selected period)", detail: "Disaster types", other: "Other", heatN: "Heat", lowConf: "Nominal confidence (shown only around Korea and Japan)", newsBased: "Picked from news headlines." },
     ja: { quake: "地震", alert: "警報", heat: "熱源", quakeT: "地震（USGS、M2.5以上）— 大きさ＝規模、色＝被害予測レベル",
       alertT: "進行中の災害警報（GDACS）— 台風・洪水・火山・干ばつ・大きな山火事・地震。色＝警報レベル", heatT: "衛星による熱源検知（NASA FIRMS、直近24時間）— 山火事・野焼き・工場など",
@@ -422,7 +422,7 @@
     const set = new Set(codes), re = word && word.length > 2 ? new RegExp(`\\b${word.replace(/[^a-z]/gi, "")}\\b`, "i") : null, out = [], seen = new Set();
     for (const it of items) {
       if (/USGS|EMSC|BMKG|GDACS|NOAA|기상청|気象庁/.test(it.source_name || "")) continue;
-      if (DZKIND.kindOf(it.title) !== kind) continue;
+      if ((DZKIND.topicOf || DZKIND.kindOf)(it.title) !== kind) continue;
       const near = typeof it.latitude === "number" && DZPLACE.km(lat, lng, it.latitude, it.longitude) < 400, same = set.size && set.has(DZPLACE.iso(it.country));
       if (q) { const m = magIn(it.title); if (it._t < q.t - 6e5 || (m != null ? Math.abs(m - q.mag) > 0.4 || !(near || same) : !near)) continue; }
       if (kind === "typhoon" ? !(re && re.test(it.title)) && !near : !(near || same)) continue;
