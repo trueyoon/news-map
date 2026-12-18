@@ -15,17 +15,19 @@
 //   자기 자료만 따로 새로 고쳐서 뉴스 화면이 느려지지 않음. 처음엔 모두 꺼져 있음(누르면 켜짐, 브라우저에 기억)
 // - 누르기(2026-12-18 사용자 "내용도 지역도 알 수 없다 — 아이콘을 누르면 정보가 나오게"): 재난 정보가 뉴스보다 먼저, 지역·내용은 dz-place.js 로 한국어,
 //   가까운 도시(지도 글자)·서울에서 거리·쉬운 설명·관련 소식 3개·겹친 뉴스 보기 단추, 여러 개 겹치면 ‹ › 로 넘기기, 마우스를 올리면 한 줄 설명
+// - 확인된 산불·폭설(2026-12-18 사용자 "열원이라는 말이 애매 — 진짜 산불이 나고 진짜 폭설이 일어나는 지역을 알고 싶다"): 표 dz_confirmed(30분마다 — 미국·호주 소방 기관, 미국·일본 기상청,
+//   활용신청 뒤 산림청·한국 기상청) = 흰 테두리 큰 아이콘 + 넓이(ha)·24시간 온 눈(cm). 공식 자료가 없는 나라는 뉴스 제목으로(작은 아이콘). 열원은 이름을 "위성 감지(미확인)"로, 처음엔 꺼 둠
 // index.html 맨 아래 <script src="disaster-layer.js"></script> 한 줄로 불러옴. index.html 의 addNewsLayers()·applyStatic()·load() 를 감쌈.
 (() => {
   if (typeof addNewsLayers !== "function") return;     // index.html 이 바뀌어 없으면 아무것도 안 함(뉴스 화면은 그대로)
   const TX = {
-    ko: { quake: "지진", alert: "경보", heat: "열원", quakeT: "지진 (USGS, 규모 2.5 이상) — 점 크기 = 규모, 색 = 피해 예상 등급",
-      alertT: "진행 중인 재난 경보 (GDACS) — 태풍·홍수·화산·가뭄·큰 산불·큰 지진. 색 = 경보 등급", heatT: "위성 열원 감지 (NASA FIRMS, 최근 24시간) — 산불·농업 소각·공장 열 등",
+    ko: { quake: "지진", alert: "경보", heat: "위성 감지(미확인)", quakeT: "지진 (USGS, 규모 2.5 이상) — 점 크기 = 규모, 색 = 피해 예상 등급",
+      alertT: "진행 중인 재난 경보 (GDACS) — 태풍·홍수·화산·가뭄·큰 산불·큰 지진. 색 = 경보 등급", heatT: "위성이 본 뜨거운 곳 (NASA FIRMS, 최근 24시간) — 산불인지 확인되지 않았어요. 농업 소각·공장 열도 섞여 있어요",
       mag: "규모", depth: "깊이", pager: "피해 예상 등급", pagerV: { green: "초록(낮음)", yellow: "노랑", orange: "주황", red: "빨강(높음)" }, noPager: "아직 없음",
       tsunami: "바다의 큰 지진 표시 (실제 쓰나미 경보는 아니에요)", src: "출처", open: "원문 보기 ↗", firmsMap: "NASA FIRMS 지도에서 보기 ↗",
       near: "가까운 곳", nearV: "{p}에서 {d}쪽 약 {n}km", seoul: "서울에서", about: "약 {n}km", strong: "얼마나 센가요?", heard: "이 재난을 다룬 소식", noHeard: "화면에 받아 둔 소식 중엔 관련 기사가 없어요.", hereNews: "📰 이 자리 뉴스 {n}건 보기", hereOne: "📰 이 자리 뉴스 보기", nth: "이 근처 {n}개 중 {i}번째", prev: "이전", next: "다음",
       levelV: { Green: "초록 (영향 작음)", Orange: "주황 (피해 가능성 있음)", Red: "빨강 (큰 피해 가능성)" }, allC: "나라", quakeName: "규모 {m} 지진", place: "자리", when: "일어난 때", lastK: "마지막 확인", startK: "시작한 때",
-      heatTitle: "위성 열원 감지", heatNote: "위성이 감지한 뜨거운 지점이에요. 산불뿐 아니라 농업 소각·공장·가스 불꽃일 수도 있어요.",
+      heatTitle: "위성이 본 뜨거운 곳 (미확인)", heatNote: "위성이 감지한 뜨거운 지점이에요. 산불뿐 아니라 농업 소각·공장·가스 불꽃일 수도 있어요.",
       frp: "열 세기", sat: "위성", day: "낮", night: "밤", level: { Green: "초록", Orange: "주황", Red: "빨강" }, alertNote: "자동 경보라 참고용이에요 (각국 공식 경보를 대신하지 않음).",
       types: { EQ: "지진", TC: "태풍", FL: "홍수", VO: "화산", WF: "산불", DR: "가뭄" }, levelK: "경보 등급", first: "처음 나온 때",
       ongoing: "진행 중", since: "시작", lastSeen: "마지막 확인", sevK: "세기", popK: "영향", where: "지역",
@@ -34,15 +36,18 @@
       windMax: "바람 시속 {n}km 넘는 범위", sameAll: "진로 내내 같은 세기", tcHint: "🌀 [태풍] 버튼을 켜면 진로와 가장 센 곳이 지도에 보여요", noTc: "지금 진행 중인 태풍이 없어요",
       windK: "바람 범위", windLv: ["시속 60km+", "90km+", "120km+"],
       cat: { TD: "열대저압부", TS: "열대폭풍", TY: "태풍", ST: "강한 태풍(3등급 이상)" },
-      fire: "산불", flood: "홍수", cold: "한파", fireT: "실제로 난 산불 소식 (뉴스 제목 기준, 고른 기간) — 대책·지원·연구 기사와 건물 화재는 빼요", floodT: "실제로 난 홍수·침수와 홍수 경보 소식 (뉴스 제목 기준, 고른 기간) — 대책·복구 지원 기사는 빼요",
-      coldT: "실제 한파·폭설과 특보 소식 (뉴스 제목 기준, 고른 기간) — 대비·점검 기사는 빼요", detail: "재난 종류", other: "기타", heatN: "열원", lowConf: "신뢰도 보통 (한국·일본 주변만 함께 보여 줘요)", newsBased: "뉴스 제목으로 고른 소식이에요." },
-    en: { quake: "Quakes", alert: "Alerts", heat: "Heat", quakeT: "Earthquakes (USGS, M2.5+) — size = magnitude, color = PAGER impact level",
+      fire: "산불", flood: "홍수", cold: "폭설·한파", fireT: "진짜 난 산불 — 큰 아이콘 = 소방·산림 기관이 확인한 곳(미국·호주 등), 작은 아이콘 = 뉴스 제목 기준(고른 기간)", floodT: "실제로 난 홍수·침수와 홍수 경보 소식 (뉴스 제목 기준, 고른 기간) — 대책·복구 지원 기사는 빼요",
+      coldT: "진짜 눈이 많이 온 곳 — 큰 아이콘 = 기상 기관이 잰 24시간 눈 5cm 이상(미국·일본 등), 작은 아이콘 = 폭설·한파 뉴스(고른 기간)", detail: "재난 종류", other: "기타", heatN: "위성 감지(미확인)", lowConf: "신뢰도 보통 (한국·일본 주변만 함께 보여 줘요)", newsBased: "뉴스 제목으로 고른 소식이에요.",
+      key: "큰 아이콘 = 공식 확인 · 작은 아이콘 = 뉴스", cFire: "확인된 산불", cSnow: "실제로 온 눈", cWarn: "대설경보가 내려진 곳", cAdv: "대설주의보가 내려진 곳", stK: "상태", sizeK: "탄 넓이", soccer: "축구장 약 {n}개", contK: "진화율", newK: "24시간 온 눈", depthK: "쌓인 깊이", causeK: "원인",
+      st: { active: "🔴 아직 타는 중", controlled: "🟠 불길은 잡힘 (지켜보는 중)", out: "⚪ 불이 꺼짐", measured: "실제로 잰 값", warning: "대설경보", advisory: "대설주의보" },
+      snowSay: { 1: "우리나라 대설주의보 기준(5cm)을 넘는 눈이에요.", 2: "하루 10cm 넘게 온 많은 눈이에요. 길이 막히거나 미끄러울 수 있어요.", 3: "하루 20cm 넘게 온 폭설이에요. 우리나라 대설경보 기준과 같아요." }, h24: "24시간" },
+    en: { quake: "Quakes", alert: "Alerts", heat: "Satellite (unconfirmed)", quakeT: "Earthquakes (USGS, M2.5+) — size = magnitude, color = PAGER impact level",
       alertT: "Ongoing disaster alerts (GDACS) — cyclones, floods, volcanoes, droughts, large fires and quakes. Color = alert level", heatT: "Satellite heat detections (NASA FIRMS, last 24 h) — wildfires, crop burning, industry",
       mag: "Magnitude", depth: "Depth", pager: "PAGER level", pagerV: { green: "Green (low)", yellow: "Yellow", orange: "Orange", red: "Red (high)" }, noPager: "not yet",
       tsunami: "Large ocean quake flag (not an actual tsunami warning)", src: "Source", open: "Open source ↗", firmsMap: "View on NASA FIRMS map ↗",
       near: "Nearest place", nearV: "about {n} km from {p}", seoul: "From Seoul", about: "about {n} km", strong: "How strong?", heard: "Related news", noHeard: "No related articles among the news loaded here.", hereNews: "📰 Show {n} news here", hereOne: "📰 Show the news here", nth: "{i} of {n} nearby", prev: "Previous", next: "Next",
       levelV: { Green: "Green (low impact)", Orange: "Orange (damage possible)", Red: "Red (severe damage possible)" }, allC: "Countries", quakeName: "M{m} earthquake", place: "Where", when: "When", lastK: "Last seen", startK: "Started",
-      heatTitle: "Satellite heat detection", heatNote: "A hot spot seen by satellite — may be a wildfire, crop burning, a factory or a gas flare.",
+      heatTitle: "Satellite hot spot (unconfirmed)", heatNote: "A hot spot seen by satellite — may be a wildfire, crop burning, a factory or a gas flare.",
       frp: "Radiative power", sat: "Satellite", day: "day", night: "night", level: { Green: "Green", Orange: "Orange", Red: "Red" }, alertNote: "Automatic alert, for reference only (not an official warning).",
       types: { EQ: "Earthquake", TC: "Cyclone", FL: "Flood", VO: "Volcano", WF: "Wildfire", DR: "Drought" }, levelK: "Alert level", first: "first issued",
       ongoing: "Ongoing", since: "since", lastSeen: "last seen", sevK: "Severity", popK: "Impact", where: "Area",
@@ -51,15 +56,17 @@
       windMax: "Winds over {n} km/h", sameAll: "Same strength along the track", tcHint: "🌀 Turn on [Cyclones] to see the track and strongest area", noTc: "No active cyclones right now",
       windK: "Wind area", windLv: ["60 km/h+", "90+", "120+"],
       cat: { TD: "Tropical depression", TS: "Tropical storm", TY: "Typhoon/hurricane", ST: "Strong (Cat 3+)" },
-      fire: "Wildfire", flood: "Flood", cold: "Cold", fireT: "Wildfires actually burning (from headlines, selected period) — no policy, aid or research stories", floodT: "Flood news (from headlines, selected period)",
-      coldT: "Cold wave & snow news (from headlines, selected period)", detail: "Disaster types", other: "Other", heatN: "Heat", lowConf: "Nominal confidence (shown only around Korea and Japan)", newsBased: "Picked from news headlines." },
-    ja: { quake: "地震", alert: "警報", heat: "熱源", quakeT: "地震（USGS、M2.5以上）— 大きさ＝規模、色＝被害予測レベル",
+      fire: "Wildfire", flood: "Flood", cold: "Snow & cold", fireT: "Real wildfires — large icon = confirmed by fire agencies, small icon = from headlines", floodT: "Flood news (from headlines, selected period)",
+      coldT: "Heavy snow — large icon = measured 24 h snowfall of 5 cm or more, small icon = from headlines", detail: "Disaster types", other: "Other", heatN: "Satellite (unconfirmed)", lowConf: "Nominal confidence (shown only around Korea and Japan)", newsBased: "Picked from news headlines.",
+      key: "Large = official · small = news", cFire: "Confirmed wildfire", cSnow: "Measured snowfall", cWarn: "Heavy snow warning", cAdv: "Heavy snow advisory", stK: "Status", sizeK: "Burned area", soccer: "about {n} soccer fields", contK: "Contained", newK: "24 h snowfall", depthK: "Snow depth", causeK: "Cause",
+      st: { active: "🔴 Burning", controlled: "🟠 Under control", out: "⚪ Out", measured: "Measured", warning: "Warning", advisory: "Advisory" }, snowSay: {}, h24: "24 h" },
+    ja: { quake: "地震", alert: "警報", heat: "衛星検知（未確認）", quakeT: "地震（USGS、M2.5以上）— 大きさ＝規模、色＝被害予測レベル",
       alertT: "進行中の災害警報（GDACS）— 台風・洪水・火山・干ばつ・大きな山火事・地震。色＝警報レベル", heatT: "衛星による熱源検知（NASA FIRMS、直近24時間）— 山火事・野焼き・工場など",
       mag: "規模", depth: "深さ", pager: "被害予測レベル", pagerV: { green: "緑（低）", yellow: "黄", orange: "橙", red: "赤（高）" }, noPager: "まだなし",
       tsunami: "海域の大きな地震の目印（実際の津波警報ではありません）", src: "出典", open: "元の記事を見る ↗", firmsMap: "NASA FIRMS 地図で見る ↗",
       near: "近くの場所", nearV: "{p}から約{n}km", seoul: "ソウルから", about: "約{n}km", strong: "どれくらい強い？", heard: "関連ニュース", noHeard: "読み込んだニュースに関連記事はありません。", hereNews: "📰 ここのニュース{n}件を見る", hereOne: "📰 ここのニュースを見る", nth: "近くの{n}件中{i}番目", prev: "前へ", next: "次へ",
       levelV: { Green: "緑（影響小）", Orange: "橙（被害の可能性）", Red: "赤（大きな被害の可能性）" }, allC: "国", quakeName: "規模{m}の地震", place: "場所", when: "発生時刻", lastK: "最終確認", startK: "開始",
-      heatTitle: "衛星による熱源検知", heatNote: "衛星が捉えた高温地点です。山火事のほか、野焼き・工場・ガスの炎の場合もあります。",
+      heatTitle: "衛星が捉えた高温地点（未確認）", heatNote: "衛星が捉えた高温地点です。山火事のほか、野焼き・工場・ガスの炎の場合もあります。",
       frp: "熱の強さ", sat: "衛星", day: "昼", night: "夜", level: { Green: "緑", Orange: "橙", Red: "赤" }, alertNote: "自動警報のため参考用です（各国の公式警報の代わりではありません）。",
       types: { EQ: "地震", TC: "台風", FL: "洪水", VO: "火山", WF: "山火事", DR: "干ばつ" }, levelK: "警報レベル", first: "初回発表",
       ongoing: "進行中", since: "開始", lastSeen: "最終確認", sevK: "強さ", popK: "影響", where: "地域",
@@ -68,8 +75,10 @@
       windMax: "風速{n}km/h以上の範囲", sameAll: "進路全体で同じ強さ", tcHint: "🌀［台風］ボタンで進路と最も強い場所を表示", noTc: "現在進行中の台風はありません",
       windK: "風の範囲", windLv: ["60km/h以上", "90以上", "120以上"],
       cat: { TD: "熱帯低気圧", TS: "熱帯暴風", TY: "台風", ST: "強い台風（3以上）" },
-      fire: "山火事", flood: "洪水", cold: "寒波", fireT: "山火事のニュース（見出し基準、選んだ期間）— 建物火災は除く", floodT: "洪水・浸水のニュース（見出し基準、選んだ期間）",
-      coldT: "寒波・大雪のニュース（見出し基準、選んだ期間）", detail: "災害の種類", other: "その他", heatN: "熱源", lowConf: "信頼度：中（韓国・日本周辺のみ表示）", newsBased: "ニュースの見出しから選んでいます。" },
+      fire: "山火事", flood: "洪水", cold: "大雪・寒波", fireT: "実際の山火事 — 大きい印＝消防機関が確認、小さい印＝ニュース見出し", floodT: "洪水・浸水のニュース（見出し基準、選んだ期間）",
+      coldT: "大雪 — 大きい印＝観測された24時間降雪5cm以上、小さい印＝ニュース見出し", detail: "災害の種類", other: "その他", heatN: "衛星検知（未確認）", lowConf: "信頼度：中（韓国・日本周辺のみ表示）", newsBased: "ニュースの見出しから選んでいます。",
+      key: "大＝公式確認・小＝ニュース", cFire: "確認された山火事", cSnow: "観測された雪", cWarn: "大雪警報", cAdv: "大雪注意報", stK: "状態", sizeK: "焼失面積", soccer: "サッカー場 約{n}面", contK: "鎮火率", newK: "24時間降雪", depthK: "積雪", causeK: "原因",
+      st: { active: "🔴 延焼中", controlled: "🟠 鎮圧", out: "⚪ 鎮火", measured: "観測値", warning: "警報", advisory: "注意報" }, snowSay: {}, h24: "24時間" },
   };
   const tx = k => (TX[LANG] || TX.ko)[k];
   // 색: 피해 예상·경보 등급은 신호등 색(늘 글자와 함께), 열원은 주황, 등급 없는 지진은 밝은 회색
@@ -106,6 +115,19 @@
     g.strokeStyle = "#ffffff"; g.lineWidth = 2.4; g.lineCap = g.lineJoin = "round"; g.stroke(new Path2D(IC[type] || IC.siren));
     return g.getImageData(0, 0, size, size);
   }
+  // 공식 확인 아이콘: 흰 테두리 큰 동그라미 + 흰 종류 그림. 색 = 크기(산불은 주황→빨강→진한 빨강, 눈은 하늘→파랑→남색), 불길이 잡힌 산불은 회갈색
+  const CCOLOR = { fire: { 1: "#f97316", 2: "#ef4444", 3: "#b91c1c", 0: "#8b7a6b" }, snow: { 1: "#38bdf8", 2: "#2563eb", 3: "#4338ca" } };
+  function officialImage(kind, color) {
+    const size = 52, c = document.createElement("canvas"); c.width = c.height = size;
+    const g = c.getContext("2d");
+    g.beginPath(); g.arc(26, 26, 24, 0, Math.PI * 2); g.fillStyle = "#0b0f17"; g.fill();
+    g.beginPath(); g.arc(26, 26, 22.5, 0, Math.PI * 2); g.fillStyle = "#ffffff"; g.fill();
+    g.beginPath(); g.arc(26, 26, 18.5, 0, Math.PI * 2); g.fillStyle = color; g.fill();
+    g.translate(13, 13); g.scale(26 / 24, 26 / 24);
+    const path = new Path2D(kind === "fire" ? IC.flame : IC.cold);
+    if (kind === "fire") { g.fillStyle = "#ffffff"; g.fill(path); } else { g.strokeStyle = "#ffffff"; g.lineWidth = 2.6; g.lineCap = g.lineJoin = "round"; g.stroke(path); }
+    return g.getImageData(0, 0, size, size);
+  }
   function flameImage() {
     const size = 32, c = document.createElement("canvas"); c.width = c.height = size;
     const g = c.getContext("2d"), path = new Path2D(IC.flame);
@@ -114,8 +136,9 @@
     g.fillStyle = grad; g.fill(path); g.lineWidth = 1.6; g.strokeStyle = "#3b0a0a"; g.lineJoin = "round"; g.stroke(path);
     return g.getImageData(0, 0, size, size);
   }
-  const KINDS = ["quake", "alert", "typhoon", "heat", "fire", "flood", "cold"];
+  const KINDS = ["quake", "alert", "typhoon", "fire", "cold", "flood", "heat"];
   const on = new Set(local.get("dzLayers", []).filter(k => KINDS.includes(k)));
+  if (!local.get("dzHeatOff", false)) { local.set("dzHeatOff", true); if (on.delete("heat")) local.set("dzLayers", [...on]); }   // 미확인이라 처음 한 번은 꺼 둠(다시 켜면 그대로 기억)
   const data = { quake: null, alert: null, typhoon: null, heat: null, fire: null, flood: null, cold: null };   // 마지막으로 받은 GeoJSON
   let ctrlBox = null, timer = null, ready = false;
   const empty = () => ({ type: "FeatureCollection", features: [] });
@@ -256,7 +279,29 @@
     }
     return { type: "FeatureCollection", features: feats };
   }
-  const FETCH = { quake: fetchQuakes, alert: fetchAlerts, typhoon: fetchTyphoon, heat: fetchHeat, fire: async () => newsKind("fire"), flood: async () => newsKind("flood"), cold: async () => newsKind("cold") };
+  // 확인된 산불·눈(표 dz_confirmed). 뉴스가 바뀔 때마다 불리므로 10분 기억. 표가 없으면(SQL 실행 전) 뉴스만. 12시간 넘게 새로 못 받은 출처는 안 보임
+  const confRef = new Map();
+  let confP = null, confAt = 0;
+  const confRows = () => {
+    if (confP && Date.now() - confAt < 9.5 * 60e3) return confP;
+    confAt = Date.now();
+    const p = confP = (async () => {
+      const rows = await fetchRows(() => db.from("dz_confirmed").select("id,src,kind,name,iso2,place,lat,lng,size_ha,contained,snow_cm,depth_cm,status,level,started_at,updated_at,cause,url").gte("fetched_at", new Date(Date.now() - 12 * 3600e3).toISOString()).order("id"), 5000);
+      await placeReady;
+      return rows;
+    })().catch(e => { console.warn("disaster-layer confirmed", e); if (confP === p) confAt = Date.now() - 8.5 * 60e3; return []; });      // 실패하면 1분 뒤 다시
+    return p;
+  };
+  async function withNews(k) {
+    const rows = (await confRows()).filter(r => r.kind === (k === "fire" ? "fire" : "snow") && r.status !== "out"), news = newsKind(k);
+    const feats = rows.map(r => {
+      confRef.set(r.id, r);
+      const dim = r.status === "controlled", label = r.kind === "fire" ? (r.size_ha >= 10 ? `${Math.round(r.size_ha).toLocaleString()}ha` : "") : r.snow_cm != null ? `${Math.round(r.snow_cm)}cm` : "";
+      return pt(r.lng, r.lat, { cid: r.id, kind: k, off: 1, level: r.level, dim: dim ? 1 : 0, icon: `dz-c-${r.kind}-${dim ? 0 : r.level}`, label, t: -(r.level * 10 + (dim ? 0 : 5)) });     // t 는 그리는 순서: 뉴스보다 위, 클수록 위
+    });
+    return { type: "FeatureCollection", features: [...news.features, ...feats] };
+  }
+  const FETCH = { quake: fetchQuakes, alert: fetchAlerts, typhoon: fetchTyphoon, heat: fetchHeat, fire: () => withNews("fire"), flood: async () => newsKind("flood"), cold: () => withNews("cold") };
 
   const seq = {};
   let lastAt = 0;
@@ -270,6 +315,7 @@
         if (n !== seq[k]) return;                         // 그 사이 더 새 요청(기간 바꿈 등)이 있었으면 버림
         data[k] = fc;
         map.getSource(`dz-${k}`)?.setData(fc);
+        if (k === "fire" || k === "cold") offCount(k);
         if (k === "typhoon") { map.getSource("dz-track")?.setData(trackFC); map.getSource("dz-wind")?.setData(windFC); tcCount(); }
       } catch (e) { console.warn("disaster-layer", k, e); }     // 못 받아도 뉴스 지도는 그대로(버튼만 켜진 채 점 없음)
     }));
@@ -283,6 +329,7 @@
     typhoon: ["dz-wind", "dz-wind-line", "dz-track-peak", "dz-track", "dz-track-fc", "dz-tc-mark", "dz-tc-now", "dz-tc-label"], quake: ["dz-quake", "dz-quake-label"], fire: ["dz-fire"], flood: ["dz-flood"], cold: ["dz-cold"] };
   const QCOLOR = ["match", ["get", "alert"], "green", LEVEL.green, "yellow", LEVEL.yellow, "orange", LEVEL.orange, "red", LEVEL.red, "#e2e8f0"];
   const QSIZE = ["interpolate", ["linear"], ["get", "mag"], 2.5, 3, 4, 5, 5, 8, 6, 12, 7, 17, 8, 23];
+  const OFF = ["==", ["coalesce", ["get", "off"], 0], 1];                // 공식 확인 자료
   const BIG = [">=", ["get", "mag"], 4.5];
   const FRP = ["interpolate", ["linear"], ["coalesce", ["get", "frp"], 0], 0, 0.85, 50, 1, 300, 1.35];   // 열이 셀수록 불꽃 크게
   function addLayers() {
@@ -299,6 +346,7 @@
       if (!map.hasImage(`dz-t-${ty}-${lv}`)) map.addImage(`dz-t-${ty}-${lv}`, badgeImage(ty, col), { pixelRatio: 2 });
     if (!map.hasImage("dz-flame")) map.addImage("dz-flame", flameImage(), { pixelRatio: 2 });
     for (const k of NEWSK) if (!map.hasImage(`dz-n-${k}`)) map.addImage(`dz-n-${k}`, badgeImage(k, NCOLOR[k]), { pixelRatio: 2 });
+    for (const [kd, cs] of Object.entries(CCOLOR)) for (const [lv, col] of Object.entries(cs)) if (!map.hasImage(`dz-c-${kd}-${lv}`)) map.addImage(`dz-c-${kd}-${lv}`, officialImage(kd, col), { pixelRatio: 2 });
     map.addLayer({ id: "dz-heat", type: "circle", source: "dz-heat", maxzoom: 5, layout: { visibility: "none" }, paint: {
       "circle-color": HEAT, "circle-opacity": ["case", ["in", "~n", ["get", "sat"]], 0.5, 0.85],
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, 1.6, 4, 2.4, 8, 4.5, 12, 7] } }, before);
@@ -348,8 +396,12 @@
       paint: { "text-color": "#e2e8f0", "text-halo-color": "#0b0f17", "text-halo-width": 2 } }, before);
     for (const k of NEWSK)                                // 뉴스 점(가운데) 위쪽에 종류 아이콘 — 가운데는 뉴스 점이 덮음
       map.addLayer({ id: `dz-${k}`, type: "symbol", source: `dz-${k}`, layout: { visibility: "none",
-        "icon-image": ["get", "icon"], "icon-size": 1.1, "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-anchor": "bottom", "icon-offset": [0, -9],
-        "symbol-sort-key": ["-", 0, ["get", "t"]] } });
+        "icon-image": ["get", "icon"], "icon-allow-overlap": true, "icon-ignore-placement": true,
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 2, ["case", OFF, ["match", ["get", "level"], 3, 0.95, 2, 0.8, 0.62], k === "flood" ? 1.1 : 0.8], 6, ["case", OFF, ["match", ["get", "level"], 3, 1.25, 2, 1.1, 0.95], k === "flood" ? 1.1 : 0.9]],
+        "icon-anchor": ["case", OFF, "center", "bottom"], "icon-offset": ["case", OFF, ["literal", [0, 0]], ["literal", [0, -9]]],
+        "text-field": ["step", ["zoom"], ["case", [">=", ["coalesce", ["get", "level"], 0], 2], ["coalesce", ["get", "label"], ""], ""], 5.5, ["coalesce", ["get", "label"], ""]], "text-font": ["Noto Sans Bold"], "text-size": 11, "text-anchor": "top", "text-offset": [0, 1.25], "text-optional": true,
+        "symbol-sort-key": ["-", 0, ["get", "t"]] },
+        paint: { "icon-opacity": ["case", OFF, ["case", ["==", ["get", "dim"], 1], 0.75, 1], k === "flood" ? 1 : 0.85], "text-color": "#ffffff", "text-halo-color": "#0b0f17", "text-halo-width": 2 } });
     for (const k of on) show(k, true);
     if (!handlersOn) bindHandlers();
   }
@@ -358,7 +410,7 @@
   let handlersOn = false, pending = null;
   const ids = () => KINDS.filter(k => on.has(k)).flatMap(k => LAYERS[k]).filter(id => !/^dz-(track|wind)/.test(id) && map.getLayer(id));
   const box = (p, r) => [[p.x - r, p.y - r], [p.x + r, p.y + r]];
-  const featKey = f => `${f.source === "dz-typhoon" ? "dz-alert" : f.source}|${f.properties.id || f.properties.sid || f.properties.nid || f.geometry.coordinates.map(v => v.toFixed(3)).join()}`;
+  const featKey = f => `${f.source === "dz-typhoon" ? "dz-alert" : f.source}|${f.properties.id || f.properties.sid || f.properties.cid || f.properties.nid || f.geometry.coordinates.map(v => v.toFixed(3)).join()}`;
   // 그림이 실제로 보이는 자리(종류 아이콘·이름표는 좌표보다 위·아래에 그려짐)
   const LIFT = { "dz-alert-icon": -26, "dz-fire": -21, "dz-flood": -21, "dz-cold": -21, "dz-alert-label": 28, "dz-quake-label": 26, "dz-tc-label": 18, "dz-heat-icon": -12 };
   function pick(p) {
@@ -369,7 +421,7 @@
     // 뉴스와 겹쳤을 때: 뉴스 가운데를 또렷이 더 가까이 눌렀거나, 작은 점(열원·작은 지진)이 뉴스 밑에 가려 있으면 예전처럼 뉴스
     const hit = new Map();
     for (const f of found) {
-      const id = f.layer.id, d = Math.min(dist(f, LIFT[id] || 0), LIFT[id] ? Infinity : dist(f)), small = id === "dz-heat" || id === "dz-heat-icon" || (id === "dz-quake" && +f.properties.mag < 4.5);
+      const id = f.layer.id, lift = f.properties.off ? 0 : LIFT[id] || 0, d = dist(f, lift), small = id === "dz-heat" || id === "dz-heat-icon" || (id === "dz-quake" && +f.properties.mag < 4.5);
       if (news && (small ? nd < 14 : !NEWSK.includes(id.slice(3)) && d > nd + 8)) continue;
       const k = featKey(f), o = hit.get(k); if (!o || d < o.d) hit.set(k, { f, d, small });
     }
@@ -389,7 +441,7 @@
     if (foot.childNodes.length) c.append(foot);
     popup?.remove();
     popup = new maplibregl.Popup({ maxWidth: "320px", offset: 10, focusAfterOpen: false, className: "dz-pop" }).setLngLat(f.geometry.coordinates).setDOMContent(c).addTo(map);
-    if (f.source === "dz-alert" || f.source === "dz-quake" || f.source === "dz-heat") nearest(f).then(v => { const s = c.querySelector(".dz-near"); if (!s) return; if (v) s.lastChild.textContent = v; else s.remove(); fit(); });
+    if (f.source === "dz-alert" || f.source === "dz-quake" || f.source === "dz-heat" || f.properties.off) nearest(f).then(v => { const s = c.querySelector(".dz-near"); if (!s) return; if (v) s.lastChild.textContent = v; else s.remove(); fit(); });
     fit();
   }
   // 카드가 지도 밖이나 아래 범례에 가리지 않게: 높이를 지도에 맞추고 모자라면 지도를 살짝 밀기
@@ -417,13 +469,13 @@
   const KIND_OF = { EQ: "quake", TC: "typhoon", FL: "flood", VO: "volcano", WF: "fire", DR: "drought" };
   // 지진은 그 지진 뒤에 나온 기사만: 제목에 규모가 있으면 비슷해야(±0.4) 하고, 없으면 가까운 곳 기사만(같은 나라의 다른 지진이 붙지 않게)
   const magIn = s => { const m = /(?:\bM|magnitude|규모|Ｍ)\s*(\d(?:\.\d)?)/i.exec(s) || /(\d\.\d)[- ]?(?:magnitude|strong|규모)/i.exec(s); return m ? +m[1] : null; };
-  function related(kind, lat, lng, codes, word, q) {
+  function related(kind, lat, lng, codes, word, q, strict) {     // strict = 확인된 산불·눈: 200km 안, 실제로 일어난 소식만
     if (!globalThis.DZKIND || !globalThis.DZPLACE || typeof items === "undefined") return [];
     const set = new Set(codes), re = word && word.length > 2 ? new RegExp(`\\b${word.replace(/[^a-z]/gi, "")}\\b`, "i") : null, out = [], seen = new Set();
     for (const it of items) {
       if (/USGS|EMSC|BMKG|GDACS|NOAA|기상청|気象庁/.test(it.source_name || "")) continue;
-      if ((DZKIND.topicOf || DZKIND.kindOf)(it.title) !== kind) continue;
-      const near = typeof it.latitude === "number" && DZPLACE.km(lat, lng, it.latitude, it.longitude) < 400, same = set.size && set.has(DZPLACE.iso(it.country));
+      if ((!strict && DZKIND.topicOf || DZKIND.kindOf)(it.title) !== kind) continue;
+      const near = typeof it.latitude === "number" && DZPLACE.km(lat, lng, it.latitude, it.longitude) < (strict ? 200 : 400), same = set.size && set.has(DZPLACE.iso(it.country));
       if (q) { const m = magIn(it.title); if (it._t < q.t - 6e5 || (m != null ? Math.abs(m - q.mag) > 0.4 || !(near || same) : !near)) continue; }
       if (kind === "typhoon" ? !(re && re.test(it.title)) && !near : !(near || same)) continue;
       const k = String(it.title).slice(0, 40); if (seen.has(k)) continue; seen.add(k); out.push([near ? 0 : 1, it]);
@@ -472,6 +524,7 @@
     if (f.source === "dz-alert") return p.label || "";
     if (f.source === "dz-typhoon") { const r = tcRows.get(p.sid); return r ? alertLabel(r) : p.text || ""; }
     if (f.source === "dz-heat") return `${tx("heatTitle")} · ${ago(Date.parse(p.acq))}`;
+    if (p.off) { const r = confRef.get(p.cid); return r ? [confTitle(r), confWhere(r), p.label].filter(Boolean).join(" · ") : tx(p.kind); }
     const it = newsRef.get(String(p.nid)); return it ? `${tx(p.kind)} · ${it.tr || it.title}`.slice(0, 80) : tx(p.kind);
   }
   function link(href, text) {
@@ -480,11 +533,40 @@
     return a;
   }
   const nearLine = line => { const d = line(tx("near"), "…"); d.classList.add("dz-near"); return d; };
+  // ── 확인된 산불·눈 카드 ──
+  const US_KO = { AL: "앨라배마", AK: "알래스카", AZ: "애리조나", AR: "아칸소", CA: "캘리포니아", CO: "콜로라도", CT: "코네티컷", DE: "델라웨어", FL: "플로리다", GA: "조지아", HI: "하와이", ID: "아이다호", IL: "일리노이", IN: "인디애나", IA: "아이오와", KS: "캔자스", KY: "켄터키", LA: "루이지애나", ME: "메인", MD: "메릴랜드", MA: "매사추세츠", MI: "미시간", MN: "미네소타", MS: "미시시피", MO: "미주리", MT: "몬태나", NE: "네브래스카", NV: "네바다", NH: "뉴햄프셔", NJ: "뉴저지", NM: "뉴멕시코", NY: "뉴욕", NC: "노스캐롤라이나", ND: "노스다코타", OH: "오하이오", OK: "오클라호마", OR: "오리건", PA: "펜실베이니아", RI: "로드아일랜드", SC: "사우스캐롤라이나", SD: "사우스다코타", TN: "테네시", TX: "텍사스", UT: "유타", VT: "버몬트", VA: "버지니아", WA: "워싱턴주", WV: "웨스트버지니아", WI: "위스콘신", WY: "와이오밍" };
+  const CNAME = { US: ["미국", "USA", "アメリカ"], AU: ["호주", "Australia", "オーストラリア"], JP: ["일본", "Japan", "日本"], KR: ["한국", "South Korea", "韓国"] };
+  const CSRC = { nifc: "National Interagency Fire Center (WFIGS)", nsw: "NSW Rural Fire Service (CC BY)", qld: "Queensland Fire Department (CC BY 4.0)", nws: "NOAA / National Weather Service", jma: "気象庁ホームページ (アメダス) を加工して作成", kfs: "산림청 산불발생통계", kma: "기상청 기상특보" };
+  const confTitle = r => r.kind === "fire" ? tx("cFire") : r.status === "warning" ? tx("cWarn") : r.status === "advisory" ? tx("cAdv") : tx("cSnow");
+  function confWhere(r) {
+    const c = (CNAME[r.iso2] || [r.iso2])[{ en: 1, ja: 2 }[LANG] || 0] || "", st = r.iso2 === "US" ? (String(r.place || "").match(/([A-Z]{2})$/) || [])[1] : null;
+    const reg = st ? (LANG === "ko" ? US_KO[st] || st : st) : r.iso2 === "AU" ? (LANG === "ko" ? (/Queensland/.test(r.place) ? "퀸즐랜드주" : "뉴사우스웨일스주") : /Queensland/.test(r.place) ? "Queensland" : "New South Wales") : r.iso2 === "KR" ? r.place || r.name : LANG === "ja" ? r.name : r.place || r.name;
+    return [c, reg].filter(Boolean).join(" ");
+  }
+  function confCard(f, line) {
+    const r = confRef.get(f.properties.cid); if (!r) return el("div", "card dz-card", "—");
+    const c = el("div", "card dz-card"), tu = Date.parse(r.updated_at), ts = Date.parse(r.started_at);
+    c.append(el("div", "title", `${r.kind === "fire" ? "🔥" : "❄️"} ${confTitle(r)}`), el("div", "dz-where", `📍 ${confWhere(r)}`));
+    const sub = r.iso2 === "KR" ? (r.kind === "snow" && r.name !== r.place ? r.name : "") : r.iso2 === "JP" ? r.name : [r.name, /County/.test(r.place || "") ? r.place.replace(/, [A-Z]{2}$/, "") : r.iso2 === "AU" && /,/.test(r.place || "") ? r.place.split(",")[0] : ""].filter(Boolean).join(" · ");
+    if (sub) c.append(el("div", "dz-detail2", sub));
+    if (r.snow_cm != null) { c.append(el("div", "dz-big", `${tx("newK")} ${Math.round(r.snow_cm)}cm`)); const s = tx("snowSay")[r.level]; if (s) c.append(el("div", "dz-say", s)); }
+    c.append(line(tx("stK"), tx("st")[r.status] || r.status));
+    if (r.size_ha) c.append(line(tx("sizeK"), `${r.size_ha >= 10 ? Math.round(r.size_ha).toLocaleString() : r.size_ha}ha (${tx("soccer").replace("{n}", Math.max(1, Math.round(r.size_ha / 0.714)).toLocaleString())})`));
+    if (r.contained != null) c.append(line(tx("contK"), `${Math.round(r.contained)}%`));
+    if (r.depth_cm != null) c.append(line(tx("depthK"), `${Math.round(r.depth_cm)}cm`));
+    if (r.cause) c.append(line(tx("causeK"), r.cause));
+    c.append(nearLine(line));
+    if (Number.isFinite(ts)) c.append(line(tx("startK"), `${ago(ts)} · ${kst(ts)}`));
+    if (Number.isFinite(tu)) c.append(line(tx("lastK"), `${ago(tu)} · ${kst(tu)}`));
+    c.append(newsBox(related(r.kind === "fire" ? "fire" : "cold", r.lat, r.lng, [], "", null, true)), ...[link(r.url, tx("open"))].filter(Boolean), el("div", "dz-src", `${tx("src")}: ${CSRC[r.src] || r.src}`));
+    return c;
+  }
   // ⚠️ 지도가 준 점(f)은 {...f} 로 복사하면 geometry 가 빠짐(그래서 열원 아이콘이 눌러도 안 열렸음, 2026-12-18 고침)
   function cardOf(f) {
     const p = f.properties, c = el("div", "card dz-card"), lid = f.layer.id;
     const line = (k, v) => { const d = el("div", "dz-row"); d.append(el("span", "dz-k", k), el("span", null, v)); return d; };
     if (/^dz-(fire|flood|cold)$/.test(lid)) {
+      if (p.off) return confCard(f, line);
       const it = newsRef.get(String(p.nid));
       if (it && typeof card === "function") { const box = card(it, true); box.prepend(el("div", "dz-src", `${{ fire: "🔥", flood: "🌊", cold: "❄️" }[p.kind] || ""} ${tx(p.kind)} · ${tx("newsBased")}`)); return box; }
       return el("div", "card dz-card", "—");
@@ -568,9 +650,14 @@
       b.type = "button"; b.title = tx(`${k}T`); b.setAttribute("aria-label", tx(`${k}T`)); b.setAttribute("aria-pressed", String(on.has(k)));
       b.append(svgIc({ quake: IC.quake, alert: IC.siren, typhoon: IC.spiral, heat: IC.flame, fire: IC.flame, flood: IC.FL, cold: IC.cold }[k], "dz-ic"), el("span", null, tx(k)));
       if (k === "typhoon") b.append(el("small", "dz-n", data.typhoon ? String(tcRows.size) : ""));
+      if (k === "fire" || k === "cold") b.append(el("small", "dz-n"));
       b.addEventListener("click", () => toggle(k));
       return b;
-    }));
+    }), Object.assign(el("div", "dz-key", tx("key")), { hidden: !on.has("fire") && !on.has("cold") }));
+    for (const k of ["fire", "cold"]) offCount(k);
+  }
+  function offCount(k) {                                 // 버튼 옆 숫자 = 공식 확인된 곳(산불은 아직 타는 곳만)
+    const n = ctrlBox?.querySelector(`.dz-${k} .dz-n`); if (n) n.textContent = data[k] && on.has(k) ? String(data[k].features.filter(f => f.properties.off && !f.properties.dim).length) : "";
   }
   function tcCount() {                                   // 버튼 옆 숫자 = 지금 진행 중인 태풍 수(0 이면 안내 글)
     const b = ctrlBox?.querySelector(".dz-typhoon"); if (!b) return;
@@ -581,6 +668,8 @@
     on.has(k) ? on.delete(k) : on.add(k);
     local.set("dzLayers", [...on]);
     ctrlBox?.querySelector(`.dz-${k}`)?.setAttribute("aria-pressed", String(on.has(k)));
+    const key = ctrlBox?.querySelector(".dz-key"); if (key) key.hidden = !on.has("fire") && !on.has("cold");
+    if (k === "fire" || k === "cold") offCount(k);
     if (!map) return;
     show(k, on.has(k));
     if (on.has(k)) refresh([k]);
@@ -675,6 +764,8 @@
 @keyframes dzSpin { to { transform: rotate(-360deg); } }
 .dz-btn .dz-n { font-size: 10.5px; color: var(--muted); margin-left: -2px; }
 .dz-btn .dz-n:empty { display: none; }
+.dz-key { max-width: 132px; padding: 1px 4px 2px; font-size: 10.5px; line-height: 1.4; color: var(--muted); } .dz-key[hidden] { display: none; }
+.dz-big { font-size: 19px; font-weight: 800; color: #7dd3fc; } html[data-theme="light"] .dz-big { color: #0369a1; }
 .dz-tc-hint { color: #7dd3fc; margin-bottom: 3px; }
 .dz-tc-peak { color: var(--text); font-weight: 600; }
 .dz-sq { border-radius: 2px; }
@@ -709,6 +800,6 @@
 .dz-note { font-size: 12px; color: var(--muted); line-height: 1.45; }
 .dz-link { font-size: 12.5px; color: var(--accent); }
 .dz-src { font-size: 11px; color: var(--muted); }
-@media (max-width: 767px) { .dz-btn { padding: 6px 10px; } }`;
+@media (max-width: 767px) { .dz-btn { padding: 6px 10px; } .dz-btn.dz-heat { max-width: 112px; white-space: normal; text-align: left; line-height: 1.25; border-radius: 12px; word-break: keep-all; } .dz-key { max-width: 108px; } }`;
   document.head.append(css);
 })();
