@@ -46,6 +46,7 @@
       db.from("lg_events").select("code").eq("company", company).neq("code", "").order("day", { ascending: false }).limit(1),
       db.from("ev_returns").select("code").eq("name", company).not("code", "is", null).order("ev_day", { ascending: false }).limit(1),
       db.from("stk_items").select("code").eq("name", company).limit(1),
+      db.from("dart_corps").select("code:stock_code").eq("corp_name", company).order("seen_at", { ascending: false }).limit(1),   // 표가 없으면 그냥 null
     ];
     const got = await Promise.all(tries.map(q => q.then(r => r.data?.[0]?.code || null, () => null)));
     return got.find(c => c && /^\d{6}$/.test(c)) || got.find(Boolean) || null;
@@ -107,12 +108,13 @@
     try {
       const code = await findCode(it, company);
       if (my !== seq) return;
-      const [ret, st, evs, item, daily] = await Promise.all([
+      const [ret, st, evs, item, daily, corp] = await Promise.all([
         db.from("ev_returns").select("r1,m1,r5,m5,r20,m20,base_d,base_close").eq("url", it.url).limit(1).then(r => r.data?.[0] || null, () => null),
         d?.type ? db.from("ev_stats").select("h,n,med_ab,up_pct").eq("type", d.type).then(r => r.data || [], () => []) : Promise.resolve([]),
         db.from("lg_events").select("url,day,type,fix,report").eq("company", company).order("day", { ascending: false }).limit(12).then(r => r.data || [], () => []),
         code ? db.from("stk_items").select("code,name,market,mcap,rank,active").eq("code", code).limit(1).then(r => r.data?.[0] || null, () => null) : Promise.resolve(null),
         code ? db.from("stk_daily").select("d,close,chg,mcap").eq("code", code).order("d", { ascending: false }).limit(260).then(r => (r.data || []).reverse(), () => []) : Promise.resolve([]),
+        loadCorp(company, code),
       ]);
       if (my !== seq) return;
 
@@ -134,6 +136,7 @@
 
       // ② 회사
       co.replaceChildren(E("h3", null, "🏢 회사 정보"));
+      if (corp?.info_status === "ok") co.append(profile(corp));
       const g = co.appendChild(E("div", "dkd-grid"));
       const cell = (k, v, c) => { const b = g.appendChild(E("div", "dkd-cell")); b.append(E("small", null, k), E("b", c || null, v)); };
       cell("시장", MKT[item?.market || market] || market);
@@ -188,6 +191,33 @@
     }
   }
 
+  // 기업 개요(dart_corps — 금융감독원 OpenDART 기업개황, 함수 dart-corp 가 20분마다 채움). 표가 없거나 아직 안 받았으면 null
+  async function loadCorp(company, code) {
+    try {
+      const cols = "corp_name,corp_name_full,corp_name_eng,ceo_nm,induty_code,induty_nm,est_dt,acc_mt,hm_url,adres,info_status";
+      let { data } = code ? await db.from("dart_corps").select(cols).eq("stock_code", code).limit(1) : { data: null };
+      if (!data?.length) ({ data } = await db.from("dart_corps").select(cols).eq("corp_name", company).limit(1));
+      return data?.[0] || null;
+    } catch { return null; }
+  }
+  function profile(c) {
+    const box = E("div", "dkd-prof");
+    const nm = box.appendChild(E("div", "dkd-prof-name"));
+    nm.append(E("b", null, c.corp_name_full || c.corp_name));
+    if (c.corp_name_eng) nm.append(E("small", null, c.corp_name_eng));
+    const rows = [];
+    if (c.induty_nm || c.induty_code) rows.push(["업종", c.induty_nm ? `${c.induty_nm}` : `업종 코드 ${c.induty_code}`, c.induty_code ? `한국표준산업분류 ${c.induty_code}` : null]);
+    if (c.ceo_nm) rows.push(["대표", c.ceo_nm]);
+    if (c.est_dt) { const y = +c.est_dt.slice(0, 4), age = new Date().getFullYear() - y; rows.push(["설립", `${c.est_dt.slice(0, 4)}.${c.est_dt.slice(4, 6)}.${c.est_dt.slice(6, 8)}`, age > 0 ? `${age}년째` : null]); }
+    if (c.acc_mt) rows.push(["결산", `${c.acc_mt}월`]);
+    if (c.adres) rows.push(["본사", c.adres.split(" ").slice(0, 3).join(" "), c.adres]);
+    const dl = box.appendChild(E("dl", "dkd-prof-dl"));
+    for (const [k, v, tip] of rows) { const dt = E("dt", null, k), dd = E("dd", null, v); if (tip) dd.title = tip; dl.append(dt, dd); }
+    if (c.hm_url) { const a = box.appendChild(E("a", "dkd-btn", `🌐 회사 홈페이지 ↗`)); a.href = c.hm_url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.title = c.hm_url; }
+    box.append(E("small", "dkd-prof-src", "기업 개요: 금융감독원 OpenDART 기업개황 · 업종은 한국표준산업분류(대략)"));
+    return box;
+  }
+
   function spark(daily) {
     const W = 320, H = 70, cs = daily.map(r => r.close), lo = Math.min(...cs), hi = Math.max(...cs);
     const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
@@ -233,6 +263,10 @@
 .dkd .up { color: var(--up); } .dkd .down { color: var(--down); } .dkd .flat { color: var(--muted); }
 .dkd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
 .dkd-cell { display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); } .dkd-cell small { color: var(--muted); font-size: 11.5px; } .dkd-cell b { font-size: 15.5px; font-variant-numeric: tabular-nums; }
+.dkd-prof { display: grid; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--bg); border: 1px solid color-mix(in srgb, #38bdf8 45%, var(--line)); border-left: 4px solid #38bdf8; }
+.dkd-prof-name { display: grid; gap: 1px; } .dkd-prof-name b { font-size: 16px; } .dkd-prof-name small { color: var(--muted); font-size: 11.5px; letter-spacing: .02em; }
+.dkd-prof-dl { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 4px 10px; margin: 0; font-size: 13.5px; } .dkd-prof-dl dt { color: var(--muted); } .dkd-prof-dl dd { margin: 0; font-weight: 600; }
+.dkd-prof .dkd-btn { justify-self: start; } .dkd-prof-src { color: var(--muted); font-size: 11px; }
 .dkd-sparkw { display: grid; gap: 2px; } .dkd-spark { width: 100%; height: 70px; } .dkd-spark polyline.up { stroke: var(--up); } .dkd-spark polyline.down { stroke: var(--down); } .dkd-sparkw small { color: var(--muted); font-size: 11.5px; }
 .dkd-fl, .dkd-news { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
 .dkd-fl a { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 2px 8px; padding: 7px 9px; border-radius: 9px; background: var(--bg); border: 1px solid var(--line); color: var(--text); text-decoration: none; font-size: 13px; }
