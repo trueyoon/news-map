@@ -13,6 +13,8 @@
 // - 열원: NASA FIRMS 위성 열원(높은 신뢰도만, 표 dz_hotspots, 1시간마다). 산불만이 아니라 농업 소각·공장 열도 잡혀서 "열원 감지"로 표시 — 최근 24시간
 // - 기존 뉴스 점 "아래"에 그려서 가리지 않음. 규모 4.5 이상 지진·GDACS 경보는 같은 자리에 뉴스 점이 있어서 그 바깥에 보이는 고리로 그림.
 //   자기 자료만 따로 새로 고쳐서 뉴스 화면이 느려지지 않음. 처음엔 모두 꺼져 있음(누르면 켜짐, 브라우저에 기억)
+// - 누르기(2026-12-18 사용자 "내용도 지역도 알 수 없다 — 아이콘을 누르면 정보가 나오게"): 재난 정보가 뉴스보다 먼저, 지역·내용은 dz-place.js 로 한국어,
+//   가까운 도시(지도 글자)·서울에서 거리·쉬운 설명·관련 소식 3개·겹친 뉴스 보기 단추, 여러 개 겹치면 ‹ › 로 넘기기, 마우스를 올리면 한 줄 설명
 // index.html 맨 아래 <script src="disaster-layer.js"></script> 한 줄로 불러옴. index.html 의 addNewsLayers()·applyStatic()·load() 를 감쌈.
 (() => {
   if (typeof addNewsLayers !== "function") return;     // index.html 이 바뀌어 없으면 아무것도 안 함(뉴스 화면은 그대로)
@@ -21,6 +23,8 @@
       alertT: "진행 중인 재난 경보 (GDACS) — 태풍·홍수·화산·가뭄·큰 산불·큰 지진. 색 = 경보 등급", heatT: "위성 열원 감지 (NASA FIRMS, 최근 24시간) — 산불·농업 소각·공장 열 등",
       mag: "규모", depth: "깊이", pager: "피해 예상 등급", pagerV: { green: "초록(낮음)", yellow: "노랑", orange: "주황", red: "빨강(높음)" }, noPager: "아직 없음",
       tsunami: "바다의 큰 지진 표시 (실제 쓰나미 경보는 아니에요)", src: "출처", open: "원문 보기 ↗", firmsMap: "NASA FIRMS 지도에서 보기 ↗",
+      near: "가까운 곳", nearV: "{p}에서 {d}쪽 약 {n}km", seoul: "서울에서", about: "약 {n}km", strong: "얼마나 센가요?", heard: "이 재난을 다룬 소식", noHeard: "화면에 받아 둔 소식 중엔 관련 기사가 없어요.", hereNews: "📰 이 자리 뉴스 {n}건 보기", hereOne: "📰 이 자리 뉴스 보기", nth: "이 근처 {n}개 중 {i}번째", prev: "이전", next: "다음",
+      levelV: { Green: "초록 (영향 작음)", Orange: "주황 (피해 가능성 있음)", Red: "빨강 (큰 피해 가능성)" }, allC: "나라", quakeName: "규모 {m} 지진", place: "자리", when: "일어난 때", lastK: "마지막 확인", startK: "시작한 때",
       heatTitle: "위성 열원 감지", heatNote: "위성이 감지한 뜨거운 지점이에요. 산불뿐 아니라 농업 소각·공장·가스 불꽃일 수도 있어요.",
       frp: "열 세기", sat: "위성", day: "낮", night: "밤", level: { Green: "초록", Orange: "주황", Red: "빨강" }, alertNote: "자동 경보라 참고용이에요 (각국 공식 경보를 대신하지 않음).",
       types: { EQ: "지진", TC: "태풍", FL: "홍수", VO: "화산", WF: "산불", DR: "가뭄" }, levelK: "경보 등급", first: "처음 나온 때",
@@ -36,6 +40,8 @@
       alertT: "Ongoing disaster alerts (GDACS) — cyclones, floods, volcanoes, droughts, large fires and quakes. Color = alert level", heatT: "Satellite heat detections (NASA FIRMS, last 24 h) — wildfires, crop burning, industry",
       mag: "Magnitude", depth: "Depth", pager: "PAGER level", pagerV: { green: "Green (low)", yellow: "Yellow", orange: "Orange", red: "Red (high)" }, noPager: "not yet",
       tsunami: "Large ocean quake flag (not an actual tsunami warning)", src: "Source", open: "Open source ↗", firmsMap: "View on NASA FIRMS map ↗",
+      near: "Nearest place", nearV: "about {n} km from {p}", seoul: "From Seoul", about: "about {n} km", strong: "How strong?", heard: "Related news", noHeard: "No related articles among the news loaded here.", hereNews: "📰 Show {n} news here", hereOne: "📰 Show the news here", nth: "{i} of {n} nearby", prev: "Previous", next: "Next",
+      levelV: { Green: "Green (low impact)", Orange: "Orange (damage possible)", Red: "Red (severe damage possible)" }, allC: "Countries", quakeName: "M{m} earthquake", place: "Where", when: "When", lastK: "Last seen", startK: "Started",
       heatTitle: "Satellite heat detection", heatNote: "A hot spot seen by satellite — may be a wildfire, crop burning, a factory or a gas flare.",
       frp: "Radiative power", sat: "Satellite", day: "day", night: "night", level: { Green: "Green", Orange: "Orange", Red: "Red" }, alertNote: "Automatic alert, for reference only (not an official warning).",
       types: { EQ: "Earthquake", TC: "Cyclone", FL: "Flood", VO: "Volcano", WF: "Wildfire", DR: "Drought" }, levelK: "Alert level", first: "first issued",
@@ -51,6 +57,8 @@
       alertT: "進行中の災害警報（GDACS）— 台風・洪水・火山・干ばつ・大きな山火事・地震。色＝警報レベル", heatT: "衛星による熱源検知（NASA FIRMS、直近24時間）— 山火事・野焼き・工場など",
       mag: "規模", depth: "深さ", pager: "被害予測レベル", pagerV: { green: "緑（低）", yellow: "黄", orange: "橙", red: "赤（高）" }, noPager: "まだなし",
       tsunami: "海域の大きな地震の目印（実際の津波警報ではありません）", src: "出典", open: "元の記事を見る ↗", firmsMap: "NASA FIRMS 地図で見る ↗",
+      near: "近くの場所", nearV: "{p}から約{n}km", seoul: "ソウルから", about: "約{n}km", strong: "どれくらい強い？", heard: "関連ニュース", noHeard: "読み込んだニュースに関連記事はありません。", hereNews: "📰 ここのニュース{n}件を見る", hereOne: "📰 ここのニュースを見る", nth: "近くの{n}件中{i}番目", prev: "前へ", next: "次へ",
+      levelV: { Green: "緑（影響小）", Orange: "橙（被害の可能性）", Red: "赤（大きな被害の可能性）" }, allC: "国", quakeName: "規模{m}の地震", place: "場所", when: "発生時刻", lastK: "最終確認", startK: "開始",
       heatTitle: "衛星による熱源検知", heatNote: "衛星が捉えた高温地点です。山火事のほか、野焼き・工場・ガスの炎の場合もあります。",
       frp: "熱の強さ", sat: "衛星", day: "昼", night: "夜", level: { Green: "緑", Orange: "橙", Red: "赤" }, alertNote: "自動警報のため参考用です（各国の公式警報の代わりではありません）。",
       types: { EQ: "地震", TC: "台風", FL: "洪水", VO: "火山", WF: "山火事", DR: "干ばつ" }, levelK: "警報レベル", first: "初回発表",
@@ -117,8 +125,16 @@
   async function fetchQuakes() {
     const since = new Date(Math.max(Date.now() - 30 * 86400e3, Date.parse(sinceIso()))).toISOString();
     const rows = await fetchRows(() => db.from("dz_quakes").select("id,mag,place,time,lat,lng,depth,alert,tsunami,url").gte("time", since).order("time", { ascending: false }).order("id"), 5000);
-    return { type: "FeatureCollection", features: rows.map(r => pt(r.lng, r.lat, { ...r, alert: r.alert || "" })) };
+    await placeReady;
+    return { type: "FeatureCollection", features: rows.map(r => pt(r.lng, r.lat, { ...r, alert: r.alert || "", label: r.mag >= 4.5 ? `${(+r.mag).toFixed(1)} ${quakeWhere(r.place).region}` : "" })) };
   }
+  // 지역·내용을 쉬운 말로(dz-place.js, 나라 이름표 country-data.js). 못 불러오면 영어 그대로 보여 줌
+  const loadJs = src => new Promise(ok => { const s = document.createElement("script"); s.src = src; s.onload = s.onerror = ok; document.head.append(s); });
+  const placeReady = Promise.race([Promise.all([globalThis.DZPLACE ? 0 : loadJs("dz-place.js"), globalThis.COUNTRY_DATA ? 0 : loadJs("country-data.js")]), new Promise(ok => setTimeout(ok, 6000))]);
+  const quakeWhere = place => globalThis.DZPLACE ? DZPLACE.quakePlace(place, LANG) : { region: place || "", detail: "", iso: null };
+  const alertWhere = r => !globalThis.DZPLACE ? r.country || "" : r.country ? DZPLACE.short(DZPLACE.countries(r.country, LANG), LANG) : r.type === "TC" ? DZPLACE.sea(r.lat, r.lng, LANG) : "";
+  const typeName = ty => TX[LANG]?.types[ty] || TX.ko.types[ty] || ty;
+  const alertLabel = r => [typeName(r.type), r.type === "TC" && r.name ? String(r.name).replace(/-\d+$/, "") : "", alertWhere(r)].filter(Boolean).join(" · ");
   // GDACS 경보를 보여 줄 기간(처음 나온 뒤 며칠): 오래가는 재난은 길게
   const ALERT_DAYS = { TC: 7, EQ: 7, WF: 7, FL: 21, VO: 21, DR: 60 };
   // ── 태풍 진로: 조각 잇기 → 현재 위치에서 지나온 길/예상 진로로 나눔 ──
@@ -197,10 +213,11 @@
   }
   let liveAlerts = true;                               // dz_alerts 표가 없으면(SQL 실행 전) false → 예전 방식
   async function fetchAlerts() {
+    await placeReady;
     if (liveAlerts) {
       const { data: rows, error } = await db.from("dz_alerts").select("id,type,level,name,country,title,severity,population,lat,lng,from_date,to_date,updated,url,track_at").limit(500);
       if (!error) return { type: "FeatureCollection", features: (rows || []).map(r => pt(r.lng, r.lat,
-        { ...r, has_track: r.track_at ? 1 : 0, live: 1, time: r.from_date || r.updated, label: TX[LANG]?.types[r.type] || r.type, icon: `dz-t-${r.type}-${r.level}` })) };
+        { ...r, has_track: r.track_at ? 1 : 0, live: 1, time: r.from_date || r.updated, label: alertLabel(r), icon: `dz-t-${r.type}-${r.level}` })) };
       liveAlerts = false;
     }
     return fetchAlertsOld();
@@ -263,7 +280,7 @@
 
   // ── 지도 레이어 (뉴스 묶음 "clusters" 아래에 끼워서 뉴스 점을 가리지 않게) ──
   const LAYERS = { heat: ["dz-heat", "dz-heat-icon"], alert: ["dz-alert", "dz-alert-icon", "dz-alert-label"],
-    typhoon: ["dz-wind", "dz-wind-line", "dz-track-peak", "dz-track", "dz-track-fc", "dz-tc-mark", "dz-tc-now", "dz-tc-label"], quake: ["dz-quake"], fire: ["dz-fire"], flood: ["dz-flood"], cold: ["dz-cold"] };
+    typhoon: ["dz-wind", "dz-wind-line", "dz-track-peak", "dz-track", "dz-track-fc", "dz-tc-mark", "dz-tc-now", "dz-tc-label"], quake: ["dz-quake", "dz-quake-label"], fire: ["dz-fire"], flood: ["dz-flood"], cold: ["dz-cold"] };
   const QCOLOR = ["match", ["get", "alert"], "green", LEVEL.green, "yellow", LEVEL.yellow, "orange", LEVEL.orange, "red", LEVEL.red, "#e2e8f0"];
   const QSIZE = ["interpolate", ["linear"], ["get", "mag"], 2.5, 3, 4, 5, 5, 8, 6, 12, 7, 17, 8, 23];
   const BIG = [">=", ["get", "mag"], 4.5];
@@ -326,6 +343,9 @@
       "circle-color": QCOLOR, "circle-opacity": ["case", BIG, 0.22, 0.85],
       "circle-stroke-color": ["case", BIG, QCOLOR, "#0b0f17"], "circle-stroke-width": ["case", BIG, 3, 1],
       "circle-radius": ["case", BIG, ["max", 17, QSIZE], QSIZE] } }, before);
+    map.addLayer({ id: "dz-quake-label", type: "symbol", source: "dz-quake", minzoom: 2.5, filter: ["!=", ["coalesce", ["get", "label"], ""], ""], layout: { visibility: "none",   // 큰 지진은 "5.2 일본"처럼 지도에 바로
+      "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 11, "text-offset": [0, 1.9], "text-anchor": "top", "text-max-width": 12, "symbol-sort-key": ["-", 0, ["get", "mag"]] },
+      paint: { "text-color": "#e2e8f0", "text-halo-color": "#0b0f17", "text-halo-width": 2 } }, before);
     for (const k of NEWSK)                                // 뉴스 점(가운데) 위쪽에 종류 아이콘 — 가운데는 뉴스 점이 덮음
       map.addLayer({ id: `dz-${k}`, type: "symbol", source: `dz-${k}`, layout: { visibility: "none",
         "icon-image": ["get", "icon"], "icon-size": 1.1, "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-anchor": "bottom", "icon-offset": [0, -9],
@@ -334,29 +354,133 @@
     if (!handlersOn) bindHandlers();
   }
 
-  // ── 누르기: 뉴스 점이 있으면 뉴스가 먼저(기존 그대로), 없을 때만 재난 점 ──
-  let handlersOn = false;
-  const ids = () => KINDS.filter(k => on.has(k)).flatMap(k => LAYERS[k]).filter(id => !id.endsWith("-label") && !/^dz-(track|wind)/.test(id) && map.getLayer(id));
+  // ── 누르기: 재난 표시를 누르면 재난 정보가 먼저(2026-12-18 사용자 — 예전엔 겹친 뉴스가 먼저 열려 재난 정보를 볼 수 없었음). 겹친 뉴스는 카드의 단추로 ──
+  let handlersOn = false, pending = null;
+  const ids = () => KINDS.filter(k => on.has(k)).flatMap(k => LAYERS[k]).filter(id => !/^dz-(track|wind)/.test(id) && map.getLayer(id));
   const box = (p, r) => [[p.x - r, p.y - r], [p.x + r, p.y + r]];
+  const featKey = f => `${f.source === "dz-typhoon" ? "dz-alert" : f.source}|${f.properties.id || f.properties.sid || f.properties.nid || f.geometry.coordinates.map(v => v.toFixed(3)).join()}`;
+  // 그림이 실제로 보이는 자리(종류 아이콘·이름표는 좌표보다 위·아래에 그려짐)
+  const LIFT = { "dz-alert-icon": -26, "dz-fire": -21, "dz-flood": -21, "dz-cold": -21, "dz-alert-label": 28, "dz-quake-label": 26, "dz-tc-label": 18, "dz-heat-icon": -12 };
+  function pick(p) {
+    const list = ids(); if (!list.length) return null;
+    const found = map.queryRenderedFeatures(box(p, isPhone() ? 10 : 6), { layers: list }); if (!found.length) return null;
+    const dist = (f, lift = 0) => { const q = map.project(f.geometry.coordinates); return Math.hypot(q.x - p.x, q.y + lift - p.y); };
+    const news = map.queryRenderedFeatures(box(p, 10), { layers: ["clusters", "points"].filter(id => map.getLayer(id)) })[0] || null, nd = news ? dist(news) : Infinity;
+    // 뉴스와 겹쳤을 때: 뉴스 가운데를 또렷이 더 가까이 눌렀거나, 작은 점(열원·작은 지진)이 뉴스 밑에 가려 있으면 예전처럼 뉴스
+    const hit = new Map();
+    for (const f of found) {
+      const id = f.layer.id, d = Math.min(dist(f, LIFT[id] || 0), LIFT[id] ? Infinity : dist(f)), small = id === "dz-heat" || id === "dz-heat-icon" || (id === "dz-quake" && +f.properties.mag < 4.5);
+      if (news && (small ? nd < 14 : !NEWSK.includes(id.slice(3)) && d > nd + 8)) continue;
+      const k = featKey(f), o = hit.get(k); if (!o || d < o.d) hit.set(k, { f, d, small });
+    }
+    const all = [...hit.values()].sort((a, b) => a.small - b.small || a.d - b.d).map(x => x.f);
+    return all.length ? { all: all.slice(0, 20), news } : null;
+  }
+  function openDz({ all, news }, i = 0) {
+    const f = all[i], c = cardOf(f), foot = el("div", "dz-foot");
+    if (all.length > 1) {
+      const nav = el("div", "dz-nav"), go = (d, sign, name) => { const b = el("button", null, sign); b.type = "button"; b.setAttribute("aria-label", tx(name)); b.addEventListener("click", () => openDz({ all, news }, (i + d + all.length) % all.length)); return b; };
+      nav.append(go(-1, "‹", "prev"), el("span", null, tx("nth").replace("{n}", all.length).replace("{i}", i + 1)), go(1, "›", "next")); c.prepend(nav);
+    }
+    if (news) {
+      const n = news.properties.cluster ? news.properties.point_count : 1, b = el("button", "dz-more", tx(n > 1 ? "hereNews" : "hereOne").replace("{n}", n.toLocaleString())); b.type = "button";
+      b.addEventListener("click", () => { popup?.remove(); news.properties.cluster ? openCluster(news) : openItem(drawn[news.properties.i], false); }); foot.append(b);
+    }
+    if (foot.childNodes.length) c.append(foot);
+    popup?.remove();
+    popup = new maplibregl.Popup({ maxWidth: "320px", offset: 10, focusAfterOpen: false, className: "dz-pop" }).setLngLat(f.geometry.coordinates).setDOMContent(c).addTo(map);
+    if (f.source === "dz-alert" || f.source === "dz-quake" || f.source === "dz-heat") nearest(f).then(v => { const s = c.querySelector(".dz-near"); if (!s) return; if (v) s.lastChild.textContent = v; else s.remove(); fit(); });
+    fit();
+  }
+  // 카드가 지도 밖이나 아래 범례에 가리지 않게: 높이를 지도에 맞추고 모자라면 지도를 살짝 밀기
+  function fit() {
+    const pe = popup?.getElement?.(); if (!pe) return;
+    const mr = map.getContainer().getBoundingClientRect(), lg = $("legend")?.getBoundingClientRect(), low = lg && lg.height && lg.top > mr.top + mr.height / 2 && lg.top < mr.bottom ? lg.top : mr.bottom;
+    const top = lg && lg.height && lg.top <= mr.top + mr.height / 2 && lg.bottom > mr.top ? lg.bottom : mr.top;      // 휴대폰은 범례가 지도 위쪽
+    const cardEl = pe.querySelector(".dz-card, .card"); if (cardEl) cardEl.style.maxHeight = `${Math.max(180, Math.min(460, low - top - 70))}px`;
+    const r = (pe.querySelector(".maplibregl-popup-content") || pe).getBoundingClientRect(), dx = r.left < mr.left + 8 ? r.left - mr.left - 8 : r.right > mr.right - 8 ? r.right - mr.right + 8 : 0, dy = r.bottom > low - 8 ? r.bottom - low + 8 : r.top < top + 8 ? r.top - top - 8 : 0;
+    if (dx || dy) map.panBy([dx, dy], { duration: 250 });
+  }
+  // 가까운 곳: 지금 화면에 받아 둔 지도 글자(도시·마을, 한국어 이름) 중 가장 가까운 것 — 새로 묻는 곳 없음
+  async function nearest(f) {
+    if (!globalThis.DZPLACE) return null;
+    const [lng, lat] = f.geometry.coordinates, src = Object.keys(map.getStyle().sources).find(s => map.getSource(s)?.type === "vector"); if (!src) return null;
+    let best = null;
+    for (const q of map.querySourceFeatures(src, { sourceLayer: "place", filter: ["in", ["get", "class"], ["literal", ["city", "town", "village"]]] })) {
+      const [x, y] = q.geometry.coordinates || [], p = q.properties, n = p[`name:${LANG}`] || (LANG === "ko" ? "" : p["name:latin"] || p.name); if (!n || typeof x !== "number") continue;
+      const d = DZPLACE.km(y, x, lat, lng); if (!best || d < best.d) best = { d, n, x, y };
+    }
+    if (!best || best.d > 600) return null;
+    return tx("nearV").replace("{p}", best.n).replace("{d}", DZPLACE.dirKo(best.y, best.x, lat, lng)).replace("{n}", Math.max(10, Math.round(best.d / 10) * 10));
+  }
+  // 이 재난을 다룬 소식: 화면이 받아 둔 뉴스 중 같은 종류 제목 + 가까운 곳(400km)이거나 같은 나라
+  const KIND_OF = { EQ: "quake", TC: "typhoon", FL: "flood", VO: "volcano", WF: "fire", DR: "drought" };
+  // 지진은 그 지진 뒤에 나온 기사만: 제목에 규모가 있으면 비슷해야(±0.4) 하고, 없으면 가까운 곳 기사만(같은 나라의 다른 지진이 붙지 않게)
+  const magIn = s => { const m = /(?:\bM|magnitude|규모|Ｍ)\s*(\d(?:\.\d)?)/i.exec(s) || /(\d\.\d)[- ]?(?:magnitude|strong|규모)/i.exec(s); return m ? +m[1] : null; };
+  function related(kind, lat, lng, codes, word, q) {
+    if (!globalThis.DZKIND || !globalThis.DZPLACE || typeof items === "undefined") return [];
+    const set = new Set(codes), re = word && word.length > 2 ? new RegExp(`\\b${word.replace(/[^a-z]/gi, "")}\\b`, "i") : null, out = [], seen = new Set();
+    for (const it of items) {
+      if (/USGS|EMSC|BMKG|GDACS|NOAA|기상청|気象庁/.test(it.source_name || "")) continue;
+      if (DZKIND.kindOf(it.title) !== kind) continue;
+      const near = typeof it.latitude === "number" && DZPLACE.km(lat, lng, it.latitude, it.longitude) < 400, same = set.size && set.has(DZPLACE.iso(it.country));
+      if (q) { const m = magIn(it.title); if (it._t < q.t - 6e5 || (m != null ? Math.abs(m - q.mag) > 0.4 || !(near || same) : !near)) continue; }
+      if (kind === "typhoon" ? !(re && re.test(it.title)) && !near : !(near || same)) continue;
+      const k = String(it.title).slice(0, 40); if (seen.has(k)) continue; seen.add(k); out.push([near ? 0 : 1, it]);
+    }
+    return out.sort((a, b) => a[0] - b[0] || b[1]._t - a[1]._t).slice(0, 3).map(x => x[1]);
+  }
+  function newsBox(list) {
+    const d = el("div", "dz-news"); d.append(el("div", "dz-k", `📰 ${tx("heard")}`));
+    if (!list.length) d.append(el("div", "dz-note", tx("noHeard")));
+    for (const it of list) { const b = el("button", "dz-newsb"), s = el("span"); b.type = "button"; setText(s, it.title, null, true); b.append(s, el("small", null, ` ${it.source_name || ""} · ${ago(it._t)}`)); b.addEventListener("click", () => openItem(it, true)); d.append(b); }
+    return d;
+  }
+  // index.html 의 누르기가 먼저 실행되므로, 그 전에(캡처 단계) 재난을 눌렀는지 봐 두고 뉴스 열기를 건너뜀
+  const baseCluster = openCluster, baseItem = openItem;
+  openCluster = function (...a) { if (!pending) return baseCluster.apply(this, a); };
+  openItem = function (it, move, ...r) { if (!(pending && !move)) return baseItem.call(this, it, move, ...r); };
   function bindHandlers() {
     handlersOn = true;
-    map.on("click", e => {
-      if (!ids().length || map.queryRenderedFeatures(box(e.point, 10), { layers: ["clusters", "points"] }).length) return;
-      const f = map.queryRenderedFeatures(box(e.point, 7), { layers: ids() })[0];
-      if (!f) return;
-      popup?.remove();
-      popup = new maplibregl.Popup({ maxWidth: "300px", offset: 8, focusAfterOpen: false })
-        .setLngLat(f.geometry.coordinates).setDOMContent(cardOf(f)).addTo(map);
-    });
+    const area = map.getCanvasContainer(), at = e => { const r = map.getCanvas().getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    map.getContainer().addEventListener("click", e => {
+      pending = null;
+      if (!area.contains(e.target)) return;
+      try { pending = pick(at(e)); } catch (err) { console.warn("disaster-layer", err); }
+      if (pending) setTimeout(() => { pending = null; }, 0);
+    }, true);
+    map.on("click", () => { if (!pending) return; const p = pending; pending = null; openDz(p); });
+    // 마우스를 올리면 무엇·어디인지 한 줄로(PC)
+    const tip = el("div", "dz-tip"); tip.hidden = true; map.getContainer().append(tip);
+    let last = 0;
     map.on("mousemove", e => {
-      if (ids().length && map.queryRenderedFeatures(box(e.point, 7), { layers: ids() }).length) map.getCanvas().style.cursor = "pointer";
+      if (!ids().length) { tip.hidden = true; return; }
+      const now = performance.now(); if (now - last < 40) return; last = now;
+      const h = pick(e.point); tip.hidden = !h || !matchMedia("(hover: hover)").matches;
+      if (!h) return;
+      map.getCanvas().style.cursor = "pointer";
+      if (tip.hidden) return;
+      tip.textContent = tipOf(h.all[0]) + (h.all.length > 1 ? ` (+${h.all.length - 1})` : "");
+      const w = map.getContainer().clientWidth; tip.style.left = `${Math.min(e.point.x + 14, w - tip.offsetWidth - 8)}px`; tip.style.top = `${e.point.y + 16}px`;
     });
+    map.on("mouseout", () => { tip.hidden = true; });
+    map.on("movestart", () => { tip.hidden = true; });
+  }
+  function tipOf(f) {
+    const p = f.properties;
+    if (f.source === "dz-quake") return `${tx("quakeName").replace("{m}", (+p.mag).toFixed(1))} · ${quakeWhere(p.place).region} · ${ago(Date.parse(p.time))}`;
+    if (f.source === "dz-alert") return p.label || "";
+    if (f.source === "dz-typhoon") { const r = tcRows.get(p.sid); return r ? alertLabel(r) : p.text || ""; }
+    if (f.source === "dz-heat") return `${tx("heatTitle")} · ${ago(Date.parse(p.acq))}`;
+    const it = newsRef.get(String(p.nid)); return it ? `${tx(p.kind)} · ${it.tr || it.title}`.slice(0, 80) : tx(p.kind);
   }
   function link(href, text) {
     if (!/^https?:\/\//i.test(href || "")) return null;
     const a = el("a", "dz-link", text); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer";
     return a;
   }
+  const nearLine = line => { const d = line(tx("near"), "…"); d.classList.add("dz-near"); return d; };
+  // ⚠️ 지도가 준 점(f)은 {...f} 로 복사하면 geometry 가 빠짐(그래서 열원 아이콘이 눌러도 안 열렸음, 2026-12-18 고침)
   function cardOf(f) {
     const p = f.properties, c = el("div", "card dz-card"), lid = f.layer.id;
     const line = (k, v) => { const d = el("div", "dz-row"); d.append(el("span", "dz-k", k), el("span", null, v)); return d; };
@@ -365,30 +489,41 @@
       if (it && typeof card === "function") { const box = card(it, true); box.prepend(el("div", "dz-src", `${{ fire: "🔥", flood: "🌊", cold: "❄️" }[p.kind] || ""} ${tx(p.kind)} · ${tx("newsBased")}`)); return box; }
       return el("div", "card dz-card", "—");
     }
-    if (lid === "dz-alert-icon") return cardOf({ ...f, layer: { id: "dz-alert" } });
-    if (lid === "dz-tc-now" || lid === "dz-tc-mark") { const r = tcRows.get(p.sid); return r ? cardOf({ ...f, properties: r, layer: { id: "dz-alert" } }) : el("div", "card dz-card", "—"); }
-    if (lid === "dz-heat-icon") return cardOf({ ...f, layer: { id: "dz-heat" } });
+    if (lid === "dz-alert-icon" || lid === "dz-alert-label") return cardOf({ geometry: f.geometry, properties: f.properties, layer: { id: "dz-alert" } });
+    if (lid === "dz-quake-label") return cardOf({ geometry: f.geometry, properties: f.properties, layer: { id: "dz-quake" } });
+    if (lid === "dz-tc-now" || lid === "dz-tc-mark" || lid === "dz-tc-label") { const r = tcRows.get(p.sid); return r ? cardOf({ geometry: f.geometry, properties: f.properties, layer: { id: "dz-alert" }, properties: r }) : el("div", "card dz-card", "—"); }
+    if (lid === "dz-heat-icon") return cardOf({ geometry: f.geometry, properties: f.properties, layer: { id: "dz-heat" } });
     if (lid === "dz-quake") {
       const t = Date.parse(p.time);
-      c.append(el("div", "title", `M ${(+p.mag).toFixed(1)} · ${tx("quake")}`), el("div", "where", `📍 ${p.place || ""}`),
-        el("div", "meta", `${ago(t)} · ${kst(t)}`));
-      if (p.depth != null && p.depth !== "") c.append(line(tx("depth"), `${Math.round(+p.depth)} km`));
+      const w = quakeWhere(p.place), [lng, lat] = f.geometry.coordinates, dep = p.depth != null && p.depth !== "" ? +p.depth : null;
+      c.append(el("div", "title", tx("quakeName").replace("{m}", (+p.mag).toFixed(1))), el("div", "dz-where", `📍 ${w.region}`));
+      if (w.detail) c.append(el("div", "dz-detail2", w.detail));
+      c.append(el("div", "meta", `🕒 ${ago(t)} · ${kst(t)}`));
+      if (LANG === "ko" && globalThis.DZPLACE) c.append(el("div", "dz-say", DZPLACE.quakeMeans(+p.mag, dep)));
+      c.append(nearLine(line));
+      if (globalThis.DZPLACE) c.append(line(tx("seoul"), tx("about").replace("{n}", (Math.round(DZPLACE.km(37.5665, 126.978, lat, lng) / 10) * 10).toLocaleString())));
+      if (dep != null) c.append(line(tx("depth"), `${Math.round(dep)} km`));
       const pager = line(tx("pager"), p.alert ? tx("pagerV")[p.alert] : tx("noPager"));
       if (p.alert) { const dot = el("i", "dz-dot"); dot.style.background = LEVEL[p.alert]; pager.lastChild.prepend(dot); }
       c.append(pager);
       if (p.tsunami === true || p.tsunami === "true") c.append(el("div", "dz-note", `🌊 ${tx("tsunami")}`));
+      if (+p.mag >= 4.5) c.append(newsBox(related("quake", lat, lng, w.iso ? [w.iso] : [], "", { mag: +p.mag, t })));
       c.append(...[link(p.url, tx("open"))].filter(Boolean), el("div", "dz-src", `${tx("src")}: USGS`));
     } else if (lid === "dz-alert") {
-      const t = Date.parse(p.time), lv = line(tx("levelK"), `${tx("level")[p.level] || p.level}`);
+      const t = Date.parse(p.time), lv = line(tx("levelK"), `${tx("levelV")[p.level] || p.level}`);
       const dot = el("i", "dz-dot"); dot.style.background = LEVEL[(p.level || "green").toLowerCase()] || LEVEL.green; lv.lastChild.prepend(dot);
       const title = el("div", "title"); setText(title, p.title || "");
       if (p.live) {                                     // 진행 중 표(dz_alerts)
         const tf = Date.parse(p.from_date), tu = Date.parse(p.to_date || p.updated);
-        c.append(el("div", "meta", `🚨 ${tx("ongoing")} · ${tx("types")[p.type] || p.type}${p.name ? ` ${p.name}` : ""}${Number.isFinite(tf) ? ` · ${tx("since")} ${kst(tf)}` : ""}`), title, lv);
-        if (p.country) c.append(line(tx("where"), p.country));
-        if (p.severity && !/^Magnitude 0\b/.test(p.severity)) c.append(line(tx("sevK"), p.severity));
-        if (p.population && !/^0 deaths/.test(p.population)) c.append(line(tx("popK"), p.population));
+        const [lng, lat] = f.geometry?.coordinates || [p.lng, p.lat], ko = LANG === "ko" && globalThis.DZPLACE, list = globalThis.DZPLACE ? DZPLACE.countries(p.country, LANG) : [p.country].filter(Boolean);
+        c.append(el("div", "title", `${typeName(p.type)}${p.type === "TC" && p.name ? ` ${String(p.name).replace(/-\d+$/, "")}` : ""}`), el("div", "dz-where", `📍 ${alertWhere(p) || p.name || ""}`),
+          el("div", "meta", `🚨 ${tx("ongoing")}${Number.isFinite(tf) ? ` · ${kst(tf)} ${tx("since")}` : ""}`), lv);
+        if (p.severity && !/^Magnitude 0\b/.test(p.severity)) c.append(line(tx("sevK"), ko ? DZPLACE.severity(p.severity) : p.severity));
+        if (p.population && (ko || !/^0 deaths/.test(p.population))) c.append(line(tx("popK"), ko ? DZPLACE.people(p.population) : p.population));
+        if (p.type !== "DR") c.append(nearLine(line));                    // 가뭄은 넓은 지역이라 가까운 곳이 뜻이 없음
+        if (list.length > 3) c.append(line(tx("allC"), list.join(", ")));
         if (Number.isFinite(tu)) c.append(line(tx("lastSeen"), `${ago(tu)} · ${kst(tu)}`));
+        c.append(newsBox(related(KIND_OF[p.type], lat, lng, globalThis.DZPLACE ? DZPLACE.isos(p.country) : [], p.type === "TC" ? String(p.name || "").replace(/-\d+$/, "") : "")));
         if (p.type === "TC" && (p.has_track === 1 || p.has_track === "1")) {
           const lg = el("div", "dz-note"), inf = tcInfo.get(p.id);
           if (!on.has("typhoon")) lg.append(el("div", "dz-tc-hint", tx("tcHint")));
@@ -415,7 +550,7 @@
       const t = Date.parse(p.acq), [lng, lat] = f.geometry.coordinates;
       const nominal = /~n$/.test(p.sat || ""), sat = { N20: "NOAA-20 (VIIRS)", N21: "NOAA-21 (VIIRS)" }[String(p.sat || "").replace(/~n$/, "")] || p.sat;
       c.append(el("div", "title", tx("heatTitle")), el("div", "meta", `${ago(t)} · ${kst(t)} · ${p.daynight === "N" ? tx("night") : tx("day")}`),
-        el("div", "dz-note", tx("heatNote")));
+        nearLine(line), el("div", "dz-note", tx("heatNote")));
       if (nominal) c.append(el("div", "dz-note", `ℹ️ ${tx("lowConf")}`));
       if (p.frp) c.append(line(tx("frp"), `${Math.round(+p.frp)} MW`));
       c.append(line(tx("sat"), sat),
@@ -517,7 +652,7 @@
     document.head.append(sc);
   }
   const baseStatic = applyStatic;
-  applyStatic = function () { baseStatic(); renderCtrl(); refresh(["alert", "typhoon"].filter(k => on.has(k))); };   // 언어 바꾸면 버튼 글자·경보 이름도
+  applyStatic = function () { baseStatic(); renderCtrl(); refresh(["quake", "alert", "typhoon"].filter(k => on.has(k))); };   // 언어 바꾸면 버튼 글자·경보 이름도
   $("range").addEventListener("change", () => { if (on.has("quake")) refresh(["quake"]); });          // 지진은 뉴스 기간을 따름
   document.addEventListener("visibilitychange", () => {                                                // 휴대폰을 다시 켰을 때
     if (document.visibilityState === "visible" && on.size && Date.now() - lastAt > 10 * 60e3) refresh();
@@ -560,6 +695,16 @@
 .dz-row { display: flex; gap: 8px; font-size: 12.5px; align-items: center; }
 .dz-k { color: var(--muted); min-width: 64px; }
 .dz-cats { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; } .dz-cats span { white-space: nowrap; }
+.dz-where { font-size: 15px; font-weight: 700; color: var(--text); }
+.dz-detail2 { font-size: 12.5px; color: var(--muted); margin-top: -2px; }
+.dz-say { font-size: 13px; line-height: 1.5; padding: 6px 9px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.dz-news { display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 6px; margin-top: 2px; font-size: 12.5px; }
+.dz-newsb { text-align: left; background: none; border: 0; padding: 2px 0; font: inherit; color: var(--text); cursor: pointer; line-height: 1.45; } .dz-newsb:hover span { text-decoration: underline; } .dz-newsb small { color: var(--muted); }
+.dz-more { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text); font-size: 12.5px; cursor: pointer; } .dz-more:hover { border-color: var(--accent); }
+.dz-nav { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); padding-right: 18px; } .dz-nav button { width: 32px; height: 28px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--text); font-size: 16px; cursor: pointer; }
+.dz-tip { position: absolute; z-index: 5; pointer-events: none; max-width: 280px; padding: 5px 9px; border-radius: 7px; background: rgba(11,15,23,.94); border: 1px solid #334155; color: #f1f5f9; font-size: 12.5px; font-weight: 600; } .dz-tip[hidden] { display: none; }
+.dz-card { overflow-y: auto; }
+.maplibregl-popup.dz-pop { z-index: 6; }
 .dz-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
 .dz-note { font-size: 12px; color: var(--muted); line-height: 1.45; }
 .dz-link { font-size: 12.5px; color: var(--accent); }
