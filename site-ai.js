@@ -166,7 +166,7 @@
   function excelBtn(f) {
     const b = mk("button", "qk-xl"), t = mk("span"), sub = mk("small");
     b.type = "button"; b.append(mk("span", null, "📥"), t); t.append(mk("b", null, `엑셀 받기 — ${f.title}`), sub);
-    const info = sub.textContent = `${Number(f.rows).toLocaleString()}줄${f.cut ? " (최대 줄 수까지만)" : ""} · .xlsx`;
+    const info = sub.textContent = `${Number(f.rows).toLocaleString()}줄${f.cut ? " (최대 줄 수 안에서)" : ""}${f.tabs > 1 ? ` · 시트 ${f.tabs}개` : ""} · .xlsx`;
     b.onclick = async () => {
       if (b.getAttribute("aria-busy") === "true") return;
       b.setAttribute("aria-busy", "true"); sub.textContent = "파일 만드는 중…";
@@ -228,8 +228,8 @@
   pane.append(head, box, foot);
   document.body.append(pane, btn);
 
-  const EXAMPLES = RE ? ["분당구 아파트 요즘 시세 흐름은?", "서울에서 1년간 가장 많이 오른 구는?", "전세가율 높아서 조심할 지역 알려 줘", "부동산 권역 예측이랑 금리 요약해 줘", "성남 재건축 소식 정리해 줘", "분당구 아파트 실거래 엑셀로 줘"]
-    : ["오늘 코스피 움직임과 이유 정리해 줘", "반도체 관련 최근 소식 알려 줘", "삼성전자 최근 공시랑 주가 흐름은?", "AI 예측 이번 주 성적 어때?", "요즘 환율이 왜 이래?", "삼성전자 1년 종가 엑셀로 줘"];
+  const EXAMPLES = RE ? ["분당구 아파트 요즘 시세 흐름은?", "서울에서 1년간 가장 많이 오른 구는?", "전세가율 높아서 조심할 지역 알려 줘", "부동산 권역 예측이랑 금리 요약해 줘", "성남 재건축 소식 정리해 줘", "분당구 10억 이하 아파트, 이름·매매가·역만 엑셀로"]
+    : ["오늘 코스피 움직임과 이유 정리해 줘", "반도체 관련 최근 소식 알려 줘", "삼성전자 최근 공시랑 주가 흐름은?", "AI 예측 이번 주 성적 어때?", "요즘 환율이 왜 이래?", "이번 주 반도체 뉴스 제목·링크만 엑셀로"];
   const detailOpen = () => RE && curPlace && document.getElementById("pane-detail") && !document.getElementById("pane-detail").hidden;
   const placeNow = () => {
     if (!detailOpen()) return "";
@@ -323,7 +323,7 @@
       const context = RE ? { page: "re", tab: reTab(), popup: card || popupNow(), place: placeNow(), lang: "ko" }
         : { tab: document.getElementById("side")?.dataset.tab || "", popup: pop, lang: typeof LANG === "string" ? LANG : "ko" };
       const j = await callAi("ask", { question: q, history, context });
-      const d = new Date(), files = (j.files || []).map(f => { const keep = { title: f.title, filename: f.filename, spec: f.spec, rows: f.rows, cut: f.cut }; sheetsOf.set(keep, f); return keep; });
+      const d = new Date(), files = (j.files || []).map(f => { const keep = { title: f.title, filename: f.filename, spec: f.spec, rows: f.rows, cut: f.cut, tabs: f.tabs }; sheetsOf.set(keep, f); return keep; });
       log.push({ role: "ai", text: j.answer, ts: d.toISOString(), tools: (j.tools || []).map(t => t.name), ...(files.length ? { files } : {}), at: `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`, cost: j.cost_usd });
       if (j.limit) quota.textContent = `오늘 ${j.used}/${j.limit}번 썼어요 · 이 사이트 자료로 답해요`;
     } catch (e) {
