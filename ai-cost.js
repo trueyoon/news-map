@@ -212,6 +212,7 @@
     const a1 = el("a", null, "사용량"); a1.href = "https://platform.claude.com/usage"; a1.target = "_blank"; a1.rel = "noopener noreferrer";
     const a2 = el("a", null, "한도 설정"); a2.href = "https://platform.claude.com/settings/spend-limits"; a2.target = "_blank"; a2.rel = "noopener noreferrer";
     note.append(a1, " · ", a2, " 화면에서 볼 수 있어요. Anthropic 의 한 달은 UTC 기준(한국 오전 9시에 바뀜).");
+    globalThis.HEALTH?.line(pane);                       // 🩺 사이트 상태 한 줄(health.js)
   }
 
   function toggle(on) {
@@ -239,6 +240,6 @@
   }
   function remove() { btn?.remove(); btn = null; pane?.remove(); pane = null; }
   addEventListener("qk:cost", () => { if (!btn) return; loadedAt = 0; setTimeout(() => refreshBtn().then(() => { if (pane && !pane.hidden) render(); }), 800); });
-  globalThis.AICOST = { place, remove, load, summarize, render: () => render() };
+  globalThis.AICOST = { close: () => toggle(false), place, remove, load, summarize, render: () => render() };
   place();
 })();

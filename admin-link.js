@@ -24,11 +24,14 @@
   function cost() {
     if (globalThis.AICOST) globalThis.AICOST.place();
     else if (!document.querySelector("script[src^='ai-cost.js']")) { const s = document.createElement("script"); s.src = "ai-cost.js"; document.head.append(s); }
+    // 🩺 사이트 상태(2026-12-21) — 고장이 있을 때만 단추가 보임
+    if (globalThis.HEALTH) globalThis.HEALTH.place();
+    else if (!document.querySelector("script[src^='health.js']")) { const s = document.createElement("script"); s.src = "health.js"; document.head.append(s); }
   }
   function place(session) {
     const out = document.getElementById("logout");
     if (!out) return;
-    if (!isOwner(session)) { btn?.remove(); btn = null; clearInterval(timer); globalThis.AICOST?.remove(); return; }
+    if (!isOwner(session)) { btn?.remove(); btn = null; clearInterval(timer); globalThis.AICOST?.remove(); globalThis.HEALTH?.remove(); return; }
     if (RE) return cost();
     if (btn) return;
     btn = document.createElement("a");
