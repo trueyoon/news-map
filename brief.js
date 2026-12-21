@@ -1,8 +1,8 @@
 // 아침 한 장 요약 (2026-11-18 사용자 요청). 검색창 옆 "☀ 요약" 버튼 → 지난번 요약을 본 뒤(최소 6시간·최대 24시간) 놓친 것을 한 칸에:
 //   ① 시세: 위쪽 띠 품목의 전일 대비 + "평소보다 큰 움직임"(지난 약 3달 하루 움직임 중간값의 2배 넘게) — 띠 밖 품목도 2.5배 넘으면 3개까지
-//   ② 큰 뉴스: 한국 3 · 미국 2 (hot-news.js, 일반뉴스 TOP5 와 같은 계산)  ③ 시세에 닿을 만한 소식 3 (reflect-core.js RF.top5, 시세반영 TOP5 와 같은 계산)
-//   ④ ★ 관심 새 소식(watch.js)  ⑤ 중요 공시(dart-key.js 종류 규칙 + 과거 같은 종류 공시 뒤 5거래일 시장 대비 중간값 ev_stats)
-//   ⑥ 큰 재난(규모 6.5 이상 지진·GDACS 주황/빨강)  ⑦ 오늘·내일 일정(RF.eventsOn)
+//   ② 주요뉴스 TOP5: [많이 보도된 뉴스 | 시세에 닿을 뉴스] × 나라 — reflect.js 의 TOP5.box (2026-12-21 따로 있던 TOP5 창과 합침)
+//   ③ ★ 관심 새 소식(watch.js)  ④ 중요 공시(dart-key.js 종류 규칙 + 과거 같은 종류 공시 뒤 5거래일 시장 대비 중간값 ev_stats)
+//   ⑤ 큰 재난(규모 6.5 이상 지진·GDACS 주황/빨강)  ⑥ 오늘·내일 일정(RF.eventsOn)
 // - 새로 받는 자료는 ev_stats(종류별 통계 몇십 줄, 1시간마다)뿐. 나머지는 화면이 이미 받아 둔 소식(items)·시세(market)로 계산 → 전송량이 거의 늘지 않음.
 // - 하루(한국 날짜) 처음 화면을 열면 소식을 다 받은 뒤 자동으로 한 번 펼침(끌 수 있음, 브라우저 기억 briefAuto). 마지막으로 본 시각 briefAt.
 // - 판단·예측 문구는 넣지 않음(매매 신호로 읽히지 않게). list-sort.js 가 불러옴(index.html 수정 없음). 문제가 생겨도 기존 화면은 그대로.
@@ -10,30 +10,27 @@
   if (typeof card !== "function" || typeof openItem !== "function" || typeof el !== "function" || typeof T !== "object" || typeof showTab !== "function") return;
   const H = 3600e3, MIN_SPAN = 6, MAX_SPAN = 24;
   const TX = {
-    ko: { btn: "☀ 요약", head: "아침 한 장 요약", span: h => `최근 ${h}시간`, close: "닫기", loading: "소식을 받는 중…",
+    ko: { btn: "☀ 요약 · TOP5", head: "아침 한 장 요약", span: h => `최근 ${h}시간`, close: "닫기", loading: "소식을 받는 중…",
       mkt: "시세", big: "평소보다 큰 움직임", bigHelp: "지난 약 3달 하루 움직임 중간값의 2배가 넘어요",
-      news: "큰 뉴스 (많이 보도된 주제)", kr: "한국", us: "미국", nArt: (n, s) => `${n}건 · ${s}곳`, noNews: "아직 큰 주제가 없어요.",
-      mktNews: "시세에 닿을 만한 소식", watch: "★ 관심 새 소식", watchNone: "이 기간에 관심 소식이 없어요.", watchAdd: "뉴스 목록 위 ★ 관심에서 관심 주제·종목을 더할 수 있어요.",
+      news: "주요뉴스 TOP5 (최근 24시간)", watch: "★ 관심 새 소식", watchNone: "이 기간에 관심 소식이 없어요.", watchAdd: "뉴스 목록 위 ★ 관심에서 관심 주제·종목을 더할 수 있어요.",
       watchN: n => `${n}건`, dart: "중요 공시", dartNone: "이 기간에 중요 공시가 없어요.", dartMore: n => `중요 공시 ${n}건 모두 보기 (시세 탭)`,
       past5: v => `과거 같은 종류: 5거래일 뒤 시장 대비 ${v}`, few: "과거 표본 적음", disaster: "큰 재난", cal: "오늘·내일 일정", calNone: "큰 일정이 없어요.",
       today: "오늘", tmr: "내일",
       calN: { FOMC: "미 연준 금리 결정(FOMC)", ECB: "유럽중앙은행 금리 결정", BOJ: "일본은행 금리 결정", EIA: "미 원유 재고 발표(EIA)", KCS: "관세청 10일 수출 발표" },
       note: (h, first) => `${first ? "최근 24시간" : `지난번 요약을 본 뒤 ${h}시간`} 동안의 소식이에요(최소 6시간·최대 24시간). 화면이 이미 받아 둔 자료로 만들어서 전송량이 거의 늘지 않아요. 순서는 보도량·규칙으로 정한 것이고, 오르내림 예측이 아니에요.`,
       auto: "하루 처음 열 때 자동으로 보여 주기", drag: "머리글을 잡고 끌면 옮겨져요 · 두 번 누르면 처음 자리로", rangeCut: h => `(선택한 기간 ${h}시간 안에서)` },
-    en: { btn: "☀ Brief", head: "Morning brief", span: h => `last ${h} h`, close: "Close", loading: "Loading news…",
+    en: { btn: "☀ Brief · Top 5", head: "Morning brief", span: h => `last ${h} h`, close: "Close", loading: "Loading news…",
       mkt: "Prices", big: "Bigger move than usual", bigHelp: "More than twice the median daily move of the last ~3 months",
-      news: "Big news (most covered topics)", kr: "Korea", us: "US", nArt: (n, s) => `${n} stories · ${s} outlets`, noNews: "No big topics yet.",
-      mktNews: "Market-related stories", watch: "★ Watched topics", watchNone: "No watched news in this period.", watchAdd: "Add topics or stocks with ★ Watch above the news list.",
+      news: "Top 5 news (last 24 h)", watch: "★ Watched topics", watchNone: "No watched news in this period.", watchAdd: "Add topics or stocks with ★ Watch above the news list.",
       watchN: n => `${n}`, dart: "Key filings", dartNone: "No key filings in this period.", dartMore: n => `All ${n} key filings (Prices tab)`,
       past5: v => `Past filings of this kind: 5 days vs market ${v}`, few: "few past cases", disaster: "Major disasters", cal: "Today & tomorrow", calNone: "No major events.",
       today: "Today", tmr: "Tomorrow",
       calN: { FOMC: "Fed rate decision (FOMC)", ECB: "ECB rate decision", BOJ: "Bank of Japan rate decision", EIA: "US crude inventories (EIA)", KCS: "Korea 10-day export data" },
       note: (h, first) => `News from the ${first ? "last 24 hours" : `${h} hours since you last opened the brief`} (min 6, max 24). Built from data the page already loaded, so it adds almost no traffic. Order comes from coverage and rules — not a price forecast.`,
       auto: "Show automatically on the first visit each day", drag: "Drag the header to move · double-click to reset", rangeCut: h => `(within the selected ${h} h)` },
-    ja: { btn: "☀ まとめ", head: "朝の1枚まとめ", span: h => `直近${h}時間`, close: "閉じる", loading: "ニュースを読み込み中…",
+    ja: { btn: "☀ まとめ · TOP5", head: "朝の1枚まとめ", span: h => `直近${h}時間`, close: "閉じる", loading: "ニュースを読み込み中…",
       mkt: "相場", big: "普段より大きな動き", bigHelp: "直近約3か月の1日の動きの中央値の2倍を超えています",
-      news: "大きなニュース（多く報じられた話題）", kr: "韓国", us: "米国", nArt: (n, s) => `${n}件 · ${s}社`, noNews: "まだ大きな話題はありません。",
-      mktNews: "相場に関わりそうなニュース", watch: "★ 注目の新着", watchNone: "この期間の注目ニュースはありません。", watchAdd: "ニュース一覧の上の ★ 注目 で話題・銘柄を追加できます。",
+      news: "主要ニュースTOP5（直近24時間）", watch: "★ 注目の新着", watchNone: "この期間の注目ニュースはありません。", watchAdd: "ニュース一覧の上の ★ 注目 で話題・銘柄を追加できます。",
       watchN: n => `${n}件`, dart: "重要開示", dartNone: "この期間の重要開示はありません。", dartMore: n => `重要開示${n}件をすべて見る（相場タブ）`,
       past5: v => `過去の同種開示：5営業日後 市場比 ${v}`, few: "過去の件数が少ない", disaster: "大規模災害", cal: "今日・明日の予定", calNone: "大きな予定はありません。",
       today: "今日", tmr: "明日",
@@ -58,11 +55,11 @@
   function need(name, src) { if (globalThis[name] || document.querySelector(`script[src="${src}"]`)) return; const s = document.createElement("script"); s.src = src; document.head.append(s); }
   need("HOT", "hot-news.js");
 
-  // ── 버튼 + 칸 (오늘의 TOP5 칸과 같은 모양) ──
+  // ── 버튼 + 칸 ──
   const btn = el("button", null, tx("btn"));
   btn.type = "button"; btn.id = "briefBtn"; btn.dataset.i18n = "brief";
   btn.setAttribute("aria-expanded", "false"); btn.setAttribute("aria-controls", "brief");
-  ($("rfTop5Btn") || $("q")).after(btn);                // TOP5 버튼이 나중에 생겨도 검색창 바로 뒤로 가므로 순서는 늘 검색창 · TOP5 · 요약
+  $("q").after(btn);
   const pop = el("section", "rf-pop brief");
   pop.id = "brief"; pop.hidden = true; pop.tabIndex = -1; pop.setAttribute("role", "dialog");
   $("app").append(pop);
@@ -135,38 +132,7 @@
     s.append(el("h4", null, `${icon} ${title}`), ...body.filter(Boolean));
     return s;
   }
-  function newsPart(rows, span, shown) {
-    if (!globalThis.HOT) return section("📰", tx("news"), el("p", "empty", tx("loading")));
-    const ol = el("ol", "rf-list");
-    for (const [c, n] of [["kr", 3], ["us", 2]]) {
-      let list = [];
-      try { list = HOT.top(items, { now: Date.now(), country: c, lang: LANG, span }); } catch (e) { console.warn("brief", e); }
-      for (const x of list.slice(0, n)) {
-        if (!x.item || shown.has(x.item.url)) continue;
-        shown.add(x.item.url);
-        const meta = el("div", "rf-meta");
-        meta.append(el("span", "rf-theme br-ctry", tx(c)), ...x.chips.slice(0, 2).map(k => el("span", "rf-theme", k)), tx("nArt", x.n, x.srcs));
-        ol.append(row(x.item, meta));
-      }
-    }
-    return section("📰", tx("news"), ol.children.length ? ol : el("p", "empty", tx("noNews")));
-  }
-  function mktNewsPart(rows, shown) {
-    if (!globalThis.RF?.top5) return null;
-    let list = [];
-    try { list = RF.top5(rows, { now: Date.now(), lang: LANG }); } catch (e) { console.warn("brief", e); }
-    const ol = el("ol", "rf-list");
-    for (const x of list) {
-      if (ol.children.length >= 3) break;
-      if (!x.item || shown.has(x.item.url)) continue;
-      shown.add(x.item.url);
-      const meta = el("div", "rf-meta");
-      const th = x.theme === "disaster" ? tx("disaster") : (RF.THEMES.find(t => t.id === x.theme)?.label[li()] || x.theme);
-      meta.append(el("span", "rf-theme", th), x.syms.map(s => SYM[s]?.[li()] || s).join(" · "));
-      ol.append(row(x.item, meta));
-    }
-    return ol.children.length ? section("💹", tx("mktNews"), ol) : null;
-  }
+  function newsPart() { return section("📰", tx("news"), globalThis.TOP5 ? TOP5.box(() => toggle(false)) : el("p", "empty", tx("loading"))); }
   function watchPart(rows) {
     const W = globalThis.WATCH;
     if (!W) return null;
@@ -266,8 +232,8 @@
     if (!isPhone()) { head.classList.add("br-drag"); head.title = tx("drag"); head.prepend(el("span", "br-grip", "⠿")); head.addEventListener("pointerdown", dragStart); head.addEventListener("dblclick", dragReset); }
     if (!items.length) { pop.replaceChildren(head, el("p", "empty", $("count").textContent === t("loadFail") ? t("loadFail") : tx("loading"))); return place(); }
     const rows = items.filter(it => it._t >= now - span * H && it._t <= now + 10 * 60e3);
-    const shown = new Set(), parts = [];
-    for (const f of [marketPart, () => newsPart(rows, span, shown), () => mktNewsPart(rows, shown), () => watchPart(rows), () => dartPart(rows), () => disasterPart(rows), calPart]) {
+    const parts = [];
+    for (const f of [marketPart, newsPart, () => watchPart(rows), () => dartPart(rows), () => disasterPart(rows), calPart]) {
       try { const p = f(); if (p) parts.push(p); } catch (e) { console.warn("brief", e); }
     }
     const auto = el("label", "br-auto");
@@ -302,7 +268,7 @@
   window.addEventListener("pointerup", dragEnd);
   window.addEventListener("pointercancel", dragEnd);
   function dragReset(e) { if (e.target.closest("button")) return; pos = null; local.set("briefPos", null); place(); }
-  function place() {                                    // 처음 자리 = TOP5 칸과 같은 곳(머리글 바로 아래, 요약 버튼 근처)
+  function place() {                                    // 처음 자리 = 머리글 바로 아래, 요약 버튼 근처
     if (isPhone()) {
       const top = Math.max(8, document.querySelector("header").getBoundingClientRect().bottom + 4);
       pop.style.top = `${top}px`; pop.style.left = "8px"; pop.style.right = "8px";
@@ -330,7 +296,6 @@
     from = now - Math.max(MIN_SPAN, Math.min(MAX_SPAN, last ? (now - last) / H : MAX_SPAN)) * H;
     local.set("briefAt", now);
     local.set("briefDay", kstDay(now));
-    if (!$("rfTop5")?.hidden) $("rfTop5Btn")?.click();   // TOP5 칸이 열려 있으면 닫음(같은 자리)
     pop.scrollTop = 0;
     draw();
     pop.focus({ preventScroll: true });
@@ -338,18 +303,19 @@
   }
   const kstDay = ms => new Date(ms + 9 * H).toISOString().slice(0, 10);
   btn.addEventListener("click", () => toggle());
+  document.addEventListener("top5:ready", () => draw());    // TOP5 계산 파일이 늦게 오면 그때 채움
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !pop.hidden) { toggle(false); btn.focus(); } });
   document.addEventListener("pointerdown", e => { if (!pop.hidden && !pop.contains(e.target) && !btn.contains(e.target)) toggle(false); });
   window.addEventListener("resize", () => { if (!pop.hidden) place(); });
   // 열려 있는 동안 화면이 새 소식·시세로 다시 그려지면 같이(1분에 한 번까지)
-  let redrawAt = 0;
+  let redrawAt = 0, drawnLang = LANG;
   const baseRender = render;
-  render = function (...a) { const r = baseRender.apply(this, a); if (!pop.hidden && Date.now() - redrawAt > 60e3) { redrawAt = Date.now(); try { draw(); } catch {} } return r; };
+  render = function (...a) { const r = baseRender.apply(this, a); if (!pop.hidden && (drawnLang !== LANG || Date.now() - redrawAt > 60e3)) { redrawAt = Date.now(); drawnLang = LANG; try { draw(); } catch {} } return r; };
 
   // 하루(한국 날짜) 처음: 소식·시세를 다 받은 뒤 자동으로 한 번(로그인 화면일 땐 기다림, 최대 3분)
   (function autoOpen(tries = 0) {
     if (local.get("briefAuto", true) === false || local.get("briefDay", "") === kstDay(Date.now())) return;
-    const ready = !$("app").hidden && items.length && market && globalThis.HOT;
+    const ready = !$("app").hidden && items.length && market && globalThis.HOT && globalThis.TOP5;
     if (!ready) { if (tries < 180) setTimeout(() => autoOpen(tries + 1), 1000); return; }
     setTimeout(() => toggle(true), 300);
   })();
@@ -357,8 +323,6 @@
   const css = document.createElement("style");
   css.textContent = `
 .rf-pop.brief { width: min(520px, calc(100vw - 16px)); }
-.brief .rf-go { grid-template-columns: 1fr; }
-.brief .rf-meta { padding-left: 4px; }
 .brief .rf-list > li { padding: 4px 0; }
 .br-sec { padding: 8px 0 4px; border-bottom: 1px solid var(--line); }
 .br-sec:last-of-type { border-bottom: 0; }
@@ -371,7 +335,6 @@
 .br-px-d { font-size: 12px; font-weight: 700; }
 .br-px-t { font-size: 10.5px; color: var(--muted); }
 .br-px.big .br-px-t { color: #f59e0b; font-weight: 700; }
-.br-ctry { background: var(--accent) !important; color: #0b0f17 !important; }
 .br-watch, .br-dart, .br-cal { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .br-watch li { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .br-wname { flex: none; display: inline-flex; gap: 5px; align-items: baseline; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; color: var(--text); cursor: pointer; font: inherit; font-size: 12.5px; }

@@ -273,7 +273,7 @@
   ef.src = "etf-link.js";
   document.head.append(ef);
   // AI 해설(ai-brief.js, 2026-11-20) — "☀ 요약" 창 맨 위 "🤖 AI 해설 (참고용)" (서버가 매일 아침 만든 것을 읽기만)
-  // 셈 규칙(fc-rules.js, 2026-12-17) 먼저 — 동적 script 는 순서가 안 지켜져서 다 불러온 뒤 ai-brief.js·scorecard.js·cart.js·ai-verdict.js 를 이어서
+  // 셈 규칙(fc-rules.js, 2026-12-17) 먼저 — 동적 script 는 순서가 안 지켜져서 다 불러온 뒤 ai-brief.js·cart.js·ai-verdict.js 를 이어서
   const fr = document.createElement("script");
   fr.src = "fc-rules.js"; fr.async = false;
   document.head.append(fr);
@@ -316,15 +316,11 @@
   const cp = document.createElement("script");
   cp.src = "compare.js"; cp.async = false;
   document.head.append(cp);
-  // AI 예측 성적표(scorecard.js, 2026-12-04) — 🔮 예측 옆 [🎯 성적]: 이 사이트 AI 예측이 실제로 얼마나 맞았는지
-  const sc = document.createElement("script");
-  sc.src = "scorecard.js"; sc.async = false;
-  document.head.append(sc);
   // 상품담기 및 비교 탭(cart.js, 2026-12-04) — 주식·ETF·시세·부동산을 담아 두고 골라서 비교 + AI 분석·예측(내일·3일·1주·1달)·채점 (옛 "내 자산" 탭을 바꿈)
   const my = document.createElement("script");
   my.src = "cart.js"; my.async = false;
   document.head.append(my);
-  // AI 판단 결과 탭 = [AI 예측 결과](ai-verdict.js, 2026-12-05) — 1일·3일·1주·1달 전에 한 AI 예측이 맞았는지
+  // 예측 탭 = [AI 예측 결과](ai-verdict.js, 2026-12-05) — 1일·3일·1주·1달 전에 한 AI 예측이 맞았는지
   //                 + [향후 예측](ai-future.js, 2026-12-21) — 상품마다 앞으로의 방향·확률·움직일 범위 그래프
   for (const src of ["ai-verdict.js", "ai-future.js"]) {
     const av = document.createElement("script");

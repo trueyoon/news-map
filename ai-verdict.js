@@ -1,7 +1,8 @@
-// 🧾 [AI 판단 결과] 탭 — 안쪽 두 탭 [AI 예측 결과 | 향후 예측] + "AI 예측 결과"의 내용
+// 🧾 [예측] 탭(옛 이름 "AI 판단 결과") — 안쪽 두 탭 [AI 예측 결과 | 향후 예측] + "AI 예측 결과"의 내용
 // - 2026-12-05 사용자 "AI 예측이 맞았는지 확인하는 칸으로 — 1일 전·3일 전·1주일 전·한 달 전"
 // - 2026-12-21 사용자 "예전 방식을 제거하고 AI 예측 결과와 향후 예측 탭으로 나눠줄래?" → 새 방식(12/17~, fc-rules.js NEW) 기록만 보여 줌.
-//   예전 기록은 DB 에 그대로 있고 🎯 성적 창의 [예전 방식]에서 볼 수 있음. 향후 예측 = ai-future.js.
+//   예전 기록은 DB 에 그대로 있음(화면에는 없음). 향후 예측 = ai-future.js.
+// - 같은 날 저녁 "화면이 너무 많고 겹친다" → 위쪽 [🎯 성적] 창(scorecard.js)을 없애고, 거기만 있던 "말한 확률이 맞았나·실력 범위·상품별 성적"을 맨 아래 접는 칸으로 옮김.
 // - list-sort.js 가 불러옴(index.html 수정 없음). 탭과 빈 칸(#reflect)은 reflect.js 가 만듦.
 // - 자료: ai_forecasts(사이트 AI — 매일 07:25 예측, 21:30 채점) · cart_forecasts(🛒 상품담기 — 누를 때 예측, 21:50 채점) · ai_reviews(🧠 틀린 줄의 돌아보기, 매일 22:05).
 //   Claude 안 부름(비용 0)
@@ -263,7 +264,35 @@
       for (const r of gx) sec.append(rowEl(r));
       box.append(sec);
     }
-    box.append(el("small", "av-muted", "읽는 법: \"▲ 상승 65%\" = 비슷한 날 100번이면 65번꼴로 올랐다는 뜻. 맞음이 곧 수익은 아니에요(아침 시작 가격에 이미 반영된 몫이 커요). 채점은 공식 종가 기준(주식·지수는 다음 영업일 오후에 들어와서 하루 늦게 채점될 수 있어요). 같은 날 여러 상품이 함께 움직이므로 하루 성적만으로 실력을 판단하긴 어려워요 — 위 '전체' 숫자와 🎯 성적표를 함께 보세요. 투자 권유가 아니에요."));
+    box.append(el("small", "av-muted", "읽는 법: \"▲ 상승 65%\" = 비슷한 날 100번이면 65번꼴로 올랐다는 뜻. 맞음이 곧 수익은 아니에요(아침 시작 가격에 이미 반영된 몫이 커요). 채점은 공식 종가 기준(주식·지수는 다음 영업일 오후에 들어와서 하루 늦게 채점될 수 있어요). 같은 날 여러 상품이 함께 움직이므로 하루 성적만으로 실력을 판단하긴 어려워요 — 위 '전체' 숫자와 아래 '이 성적, 믿어도 될까?'를 함께 보세요. 투자 권유가 아니에요."), trustBox(R));
+  }
+  // ── 이 성적, 믿어도 될까? ── 실력 범위 · 말한 확률 vs 실제 · 80% 범위 · 상품별(지금 고른 대표/ETF 전체, 모든 기간)
+  const pct = (k, n) => (n ? Math.round(k / n * 100) : 0), hits = xs => xs.filter(r => r.outcome === 1).length;
+  // 윌슨 95% 범위: 표본이 적을 때 진짜 맞히는 비율이 있을 법한 범위
+  function wilson(k, n) {
+    const z = 1.96, p = k / n, d = 1 + z * z / n, c = p + z * z / (2 * n), m = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n));
+    return [Math.max(0, Math.round((c - m) / d * 100)), Math.min(100, Math.round((c + m) / d * 100))];
+  }
+  function barRow(lab, xs, mark) {
+    const a = pct(hits(xs), xs.length), r = el("div", `av-cal${xs.length < 5 ? " thin" : ""}`), b = el("span", "av-cbar"), f = el("i", a >= mark ? "ok" : "low"), m = el("b");
+    f.style.width = `${a}%`; m.style.left = `${mark}%`; b.append(f, m); r.append(el("span", null, lab), b, el("span", "av-cv", `${a}% (${hits(xs)}/${xs.length})`)); return r;
+  }
+  let trustOpen = false;
+  function trustBox(R) {
+    const all = R.filter(scope), G = all.filter(isG), d = el("details", "av-trust"); d.open = trustOpen; d.ontoggle = () => { trustOpen = d.open; };
+    d.append(el("summary", null, "📐 이 성적, 믿어도 될까? (말한 확률 vs 실제 · 상품별)"));
+    if (!G.length) { d.append(el("p", "av-muted", "아직 채점된 예측이 없어요. 매일 밤 9시 반에 채점돼요.")); return d; }
+    const n = G.length, k = hits(G), [lo, hi] = wilson(k, n), mv = G.filter(r => Number(r.move)), up = pct(mv.filter(r => Number(r.move) > 0).length, mv.length);
+    d.append(el("p", null, `모든 기간을 합쳐 ${n}번 중 ${k}번 맞음(${pct(k, n)}%). 표본이 이만큼일 때 진짜 실력은 ${lo}~${hi}% 사이로 봐요. ${n < 30 ? "아직 적어서 판단하기 일러요." : lo > 50 ? "동전 던지기(50%)보다 낫다고 말할 수 있어요." : hi < 50 ? "동전 던지기보다 못했어요." : "아직 동전 던지기(50%)와 확실히 구별되지 않아요."} 늘 '상승'이라고만 했다면 ${up}%였어요.`));
+    d.append(el("h4", null, "말한 확률만큼 맞았나?"), el("small", "av-muted", "막대 = 실제로 맞은 비율, 세로선 = AI 가 말한 확률. 막대가 선에 닿으면 확률이 정직한 거예요."));
+    for (const [a, b] of [[55, 59], [60, 64], [65, 69], [70, 100]]) { const xs = G.filter(r => r.prob >= a && r.prob <= b); if (xs.length) d.append(barRow(b === 100 ? `${a}% 이상` : `${a}~${b}%`, xs, Math.round(xs.reduce((t, r) => t + r.prob, 0) / xs.length))); }
+    const inr = all.filter(r => r.inR != null), ik = inr.filter(r => r.inR).length;
+    if (inr.length) d.append(el("small", "av-muted", `📏 80% 범위: ${inr.length}번 중 ${ik}번(${pct(ik, inr.length)}%)이 범위 안에서 끝났어요. 80%에 가까울수록 범위가 정확한 거예요.`));
+    const by = new Map(); for (const r of G) (by.get(r.key) || by.set(r.key, []).get(r.key)).push(r);
+    d.append(el("h4", null, "상품별 (많이 채점된 순)"), el("small", "av-muted", "세로선 = 50%. 흐린 줄은 5번 미만이라 한두 번에 크게 바뀌어요."));
+    for (const xs of [...by.values()].sort((a, b) => b.length - a.length || hits(b) / b.length - hits(a) / a.length).slice(0, 15)) d.append(barRow(`${xs[0].src === "cart" ? "🛒 " : ""}${xs[0].name || xs[0].pid || xs[0].code}`, xs, 50));
+    d.append(el("small", "av-muted", "같은 날 여러 상품이 함께 오르내려서, 실제로 독립된 표본은 숫자보다 적어요. 과거 성적이 앞으로를 보장하지 않아요."));
+    return d;
   }
   function rowEl(r) {
     const id = `${r.key}|${r.day}|${r.horizon}`, st = r.outcome === 1 ? "hit" : r.outcome === 0 ? "miss" : r.outcome === 3 ? "unk" : "wait";
@@ -387,6 +416,10 @@
 .av-conf button b { font-size: 13px; } .av-conf button small { font-size: 10.5px; color: var(--muted); }
 .av-conf button.on { border-style: solid; border-color: #8b5cf6; background: rgba(139, 92, 246, .18); }
 .av-conf button.c-sure.on { border-color: #f59e0b; background: rgba(245, 158, 11, .16); } .av-conf button.c-hold.on { border-color: #94a3b8; background: rgba(148, 163, 184, .14); }
+.av-trust { padding: 9px 12px; border-radius: 11px; border: 1px solid var(--line, #2a3340); background: var(--panel); font-size: 13px; line-height: 1.6; } .av-trust > summary { cursor: pointer; font-weight: 700; font-size: 13.5px; }
+#aiVerdict .av-trust h4 { margin: 12px 0 0; font-size: 13.5px; color: var(--text); } .av-trust p { margin: 8px 0 0; } .av-trust > small { display: block; }
+.av-cal { display: grid; grid-template-columns: minmax(84px, 34%) 1fr 92px; gap: 8px; align-items: center; margin: 6px 0; font-size: 12.5px; } .av-cal.thin { opacity: .55; } .av-cv { text-align: right; font-weight: 700; white-space: nowrap; }
+.av-cbar { position: relative; height: 10px; border-radius: 5px; background: var(--line, #2a3340); } .av-cbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: #f59e0b; } .av-cbar i.ok { background: var(--av-hit); } .av-cbar b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); }
 .av-link { border: 0; background: none; color: #8b5cf6; font-weight: 700; cursor: pointer; padding: 0; text-decoration: underline; }
 .av-whysum { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding-top: 6px; border-top: 1px dashed var(--line, #2a3340); } .av-wide { width: 100%; }
 .av-bar .draw { background: rgba(148, 163, 184, .7); }
