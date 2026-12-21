@@ -121,18 +121,18 @@
     const d50 = kstDay(Date.now() - 50 * DAY), since = d50 > FCR.NEW ? d50 : FCR.NEW;      // 새 방식 기록만
     try {
       const [a, c, rv] = await Promise.all([
-        pages(() => db.from("ai_forecasts").select("day,slot,pid,horizon,name,call,prob,reason,flip,unit,band,base_value,base_date,steps,target_date,target_value,move,outcome").in("horizon", ["1d", "3d", "1w", "1m"]).gte("day", since).order("day", { ascending: false })),
+        pages(() => db.from("ai_forecasts").select("day,slot,pid,horizon,name,call,prob,reason,flip,unit,band,base_value,base_date,steps,target_date,target_value,move,outcome").in("horizon", ["1d", "3d", "1w", "1m"]).gte("day", since).order("day", { ascending: false }).order("slot").order("pid").order("horizon")),
         pages(() => db.from("cart_forecasts").select("id,day,made_at,kind,code,name,horizon,call,prob,reason,flip,unit,band,base_value,base_date,steps,target_date,target_value,move,outcome").in("horizon", ["1d", "3d", "1w", "1m"]).gte("day", since).order("made_at", { ascending: false }), 3).catch(() => []),
         db.from("ai_reviews").select("src,fid,review,made_at").gte("day", since).limit(3000).then(r => (r.error ? [] : r.data || []), () => []),
       ]);
       reviews = new Map(rv.map(x => [`${x.src}|${x.fid}`, x]));
-      const out = a.map(r => ({ ...r, src: "ai", key: `ai|${r.pid}`, fid: `${r.day}|${r.slot}|${r.pid}|${r.horizon}`, coin: COIN.has(r.pid) }));
+      const out = a.map(r => ({ ...r, src: "ai", wide: r.slot === "wide", key: `ai|${r.pid}`, fid: `${r.day}|${r.slot}|${r.pid}|${r.horizon}`, coin: COIN.has(r.pid) }));
       const seen = new Set();   // 상품담기: 같은 날 같은 상품을 여러 번 분석했으면 가장 늦은 것 하나만
       for (const r of c) { const k = `${r.day}|${r.kind}|${r.code}|${r.horizon}`; if (seen.has(k)) continue; seen.add(k); out.push({ ...r, src: "cart", key: `cart|${r.kind}|${r.code}`, fid: String(r.id), coin: r.kind === "px" && COIN.has(r.code) }); }
       // 되풀이·이미 지난 날 빼고, 모르겠음(3) 표시 — fc-rules.js(성적표·예측 창과 같은 셈)
       const dd = FCR.dedupe(out, r => r.key); dd.rows.forEach(FCR.mark); out.length = 0; out.push(...dd.rows);
       rows = out; at = Date.now();
-      const g = out.filter(isG), st = c => { const x = g.filter(r => r.call === c); return { n: x.length, k: x.filter(r => r.outcome === 1).length }; };
+      const g = out.filter(r => isG(r) && !r.wide), st = c => { const x = g.filter(r => r.call === c); return { n: x.length, k: x.filter(r => r.outcome === 1).length }; };
       callStat = { up: st("up"), down: st("down") };
     } catch (e) { err = e; }
     loading = false;
@@ -150,7 +150,10 @@
   ];
   const confOf = r => (r.prob >= 65 ? "sure" : r.prob <= 54 ? "hold" : "mid");
   let conf = store.get("aiVdConf", "all"); if (!CONF.some(x => x.c === conf)) conf = "all";
-  const pass = r => conf === "all" || confOf(r) === conf;
+  // 대표(아침 AI 예측 13개 + 상품담기) / 넓게(ETF 전체·지수 — 방향을 말한 것만 기록, 2026-12-21)
+  let wideOn = store.get("aiVdWide", false) === true;
+  const scope = r => (wideOn ? r.src === "ai" && (r.wide || String(r.pid).startsWith("etf:") || r.pid === "KOSPI") && !r.hold : !r.wide);
+  const pass = r => scope(r) && (conf === "all" || confOf(r) === conf);
   const daySel = {};                                   // 기간마다 고른 날(이번 화면에서만)
   const open = new Set();                              // 펼친 줄
 
@@ -160,6 +163,12 @@
     const head = el("div", "av-head");
     head.append(el("div", "av-title", "🧾 AI 예측, 맞았을까?"),
       el("p", null, "AI 가 그때 \"오를까, 내릴까\"라고 한 예측을 실제 값과 맞춰 봐요. 기간 뒤 값이 예측할 때보다 높으면 상승이 맞음, 낮으면 하락이 맞음이에요. (새 계산 방식을 쓴 12월 17일 예측부터)"));
+    if (R?.some(r => r.wide)) {
+      const sc = el("div", "av-scope"); sc.setAttribute("role", "tablist");
+      for (const [v, t, s] of [[false, "🤖 대표 상품", "아침 AI 예측 · 상품담기"], [true, "🔭 ETF 전체·지수", "계산식이 방향을 말한 것"]]) { const b = el("button", v === wideOn ? "on" : ""); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(v === wideOn)); b.append(el("b", null, t), el("small", null, s)); b.onclick = () => { wideOn = v; store.set("aiVdWide", v); draw(); }; sc.append(b); }
+      head.append(sc);
+    } else wideOn = false;
+    if (wideOn && conf === "hold") conf = "all";
     const tabs = el("div", "av-tabs"); tabs.setAttribute("role", "tablist");
     for (const x of HZ) {
       const n = R ? R.filter(r => r.horizon === x.h && pass(r)) : [], g = n.filter(isG), k = g.filter(r => r.outcome === 1).length;
@@ -171,8 +180,9 @@
     head.append(tabs);
     // 확신 나누기 줄: 지금 기간 안에서 묶음마다 맞은 수
     const seg = el("div", "av-conf"); seg.setAttribute("role", "tablist");
-    const inHz = R ? R.filter(r => r.horizon === hz) : [];
+    const inHz = R ? R.filter(r => r.horizon === hz && scope(r)) : [];
     for (const x of CONF) {
+      if (wideOn && x.c === "hold") continue;
       const xs = inHz.filter(r => x.c === "all" || confOf(r) === x.c), g = xs.filter(isG), k = g.filter(r => r.outcome === 1).length;
       const b = el("button", `${conf === x.c ? "on " : ""}c-${x.c}`); b.type = "button"; b.title = x.hint; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(conf === x.c));
       b.append(el("b", null, x.tab), el("small", null, g.length ? `${k}/${g.length} 맞음 · ${Math.round(k / g.length * 100)}%` : xs.length ? `${xs.length}개 채점 전` : "없음"));
@@ -241,7 +251,7 @@
     box.append(sum);
 
     // 줄
-    const groups = [["ai", "🔮 사이트 AI 예측 (매일 아침 7시 25분)"], ["cart", "🛒 상품담기에서 한 예측"]];
+    const groups = [["ai", wideOn ? "🔭 ETF 전체·지수 (화~토 아침 7시 10분, 계산식)" : "🔮 사이트 AI 예측 (매일 아침 7시 25분)"], ["cart", "🛒 상품담기에서 한 예측"]];
     for (const [src, title] of groups) {
       const gx = xs.filter(r => r.src === src);
       if (!gx.length) continue;
@@ -289,7 +299,7 @@
       }
       c.append(el("small", "av-muted", "같은 기간 소식과 값 움직임이 겹친다는 뜻이지, 원인이 증명된 건 아니에요. Claude 가 그 기간 뉴스 제목만 보고 썼어요."));
       body.append(c);
-    } else if (r.outcome === 0 && Date.now() - Date.parse(`${String(r.target_date || r.day).slice(0, 10)}T00:00:00Z`) < 15 * DAY)
+    } else if (r.outcome === 0 && !r.wide && Date.now() - Date.parse(`${String(r.target_date || r.day).slice(0, 10)}T00:00:00Z`) < 15 * DAY)
       body.append(el("small", "av-muted", "🧠 AI 돌아보기(그 기간 뉴스로 본 실제 이유)는 매일 밤 10시쯤 만들어져요."));
     if (cz) {
       const c = el("div", "av-cause");
@@ -371,6 +381,7 @@
 #aiVerdict[hidden], #aiFuture[hidden] { display: none; }
 .av-tag { font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--tc, #94a3b8); color: var(--tc, #94a3b8); background: rgba(127, 127, 127, .06); white-space: nowrap; }
 .t-small { --tc: #94a3b8; } .t-mkt { --tc: #38bdf8; } .t-big { --tc: #f59e0b; } .t-dir { --tc: #f472b6; }
+.av-scope { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 8px 0; } .av-scope button { display: grid; gap: 1px; padding: 7px 8px; border-radius: 10px; border: 1px solid var(--line, #2a3340); background: transparent; color: var(--text); cursor: pointer; } .av-scope button.on { border-color: var(--accent, #818cf8); background: color-mix(in srgb, var(--accent, #818cf8) 16%, transparent); } .av-scope small { color: var(--muted); font-size: 11.5px; }
 .av-conf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .av-conf button { display: grid; gap: 1px; padding: 6px 6px; border-radius: 10px; border: 1px dashed var(--line, #2a3340); background: transparent; color: var(--text); cursor: pointer; text-align: center; }
 .av-conf button b { font-size: 13px; } .av-conf button small { font-size: 10.5px; color: var(--muted); }

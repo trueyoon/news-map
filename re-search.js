@@ -383,7 +383,7 @@
     const fc = zone && imp?.ai?.fc?.[zone.id];
     if (fc) {
       const up = fc.call === "up", prob = fc.prob;
-      im.append(line("🤖", `${zone.name} AI 예측 (아파트, 다음 3달): ${up ? "▲ 오를" : "▼ 내릴"} 확률 ${prob != null ? `${Math.round(prob)}%` : "–"}${fc.exp_move != null ? ` · 예상 ${pc(fc.exp_move)}` : ""}`, imp.ai.note?.day ? `(${String(imp.ai.note.day).slice(5).replace("-", "/")} 예측)` : ""));
+      im.append(line("🤖", `${zone.name} AI 예측 (아파트, 다음 3달): ${prob != null && prob < 55 ? "모르겠음" : `${up ? "▲ 오를" : "▼ 내릴"} 확률 ${prob != null ? `${Math.round(prob)}%` : "–"}`}${fc.exp_move != null ? ` · 예상 ${pc(fc.exp_move)}` : ""}`, imp.ai.note?.day ? `(${String(imp.ai.note.day).slice(5).replace("-", "/")} 예측)` : ""));
       if (fc.reason) im.append(el("p", "sr-why", fc.reason));
       if (fc.flip) im.append(el("p", "sr-why muted", `틀리게 되는 경우: ${fc.flip}`));
     } else if (zone) im.append(line("🤖", `${zone.name} AI 예측: 아직 없어요(매주 월요일 아침).`));

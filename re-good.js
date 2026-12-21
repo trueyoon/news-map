@@ -300,7 +300,7 @@
       const st = el("div", "gn-stats");
       st.append(el("span", null, `호재 소식 ${g.items.length}건 (${Object.entries(g.counts).map(([k, v]) => `${THEME[k]} ${v}`).join(" · ")})`),
         el("span", null, `1년 아파트값 ${y ? pc(y.v) : "–"}`),
-        f ? el("span", null, `${f.zone} AI 예측(3달): ${f.call === "up" ? "▲ 상승" : "▼ 하락"} ${f.prob}%${D.fcDay ? ` · ${md(D.fcDay)}` : ""}`) : "");
+        f ? el("span", null, `${f.zone} AI 예측(3달): ${f.prob < 55 ? "모르겠음" : `${f.call === "up" ? "▲ 상승" : "▼ 하락"} ${f.prob}%`}${D.fcDay ? ` · ${md(D.fcDay)}` : ""}`) : "");
       const acts = el("div", "gn-acts");
       const a1 = el("button", null, "🔎 매매·전세·월세 통계·영향 보기"); a1.type = "button"; a1.addEventListener("click", () => goFind(g.key));
       const a2 = el("button", null, "🗺 지도에서 보기"); a2.type = "button"; a2.addEventListener("click", () => goMap(codes));

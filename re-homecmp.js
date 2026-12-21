@@ -403,7 +403,7 @@
       return s;
     });
     if (items.some(p => { const z = R()?.zoneOf?.(p.sgg_cd); return z && forecasts[z.id]; })) {
-      row("권역 AI 예측 (3개월, 권역 전체)", (p, m) => { const fc = m.zone && forecasts[m.zone.id]; return fc ? el("span", `rf-fc ${fc.call}`, `${fc.call === "up" ? "▲ 상승" : "▼ 하락"} 확률 ${fc.prob}%`) : "–"; });
+      row("권역 AI 예측 (3개월, 권역 전체)", (p, m) => { const fc = m.zone && forecasts[m.zone.id]; return fc ? el("span", `rf-fc ${fc.call}`, fc.prob < 55 ? "모르겠음" : `${fc.call === "up" ? "▲ 상승" : "▼ 하락"} 확률 ${fc.prob}%`) : "–"; });
     }
     const wrap = el("div", "rf-cmp-wrap"); wrap.append(tbl);
     return wrap;

@@ -501,7 +501,7 @@
       row("여유 / 부족", (p, m) => { const v = m.m.margin; if (v == null) return "–"; return el("span", v >= 0 ? "rf-ok" : "rf-bad", v >= 0 ? `✓ 여유 ${won(v)}` : `✗ ${won(-v)} 부족`); });
       if (pr === "live") row("대출 · 월 상환 (소득 대비)", (p, m) => (m.m.loan != null ? `${won(m.m.loan)} · 월 ${won(m.m.monthly)}${m.m.ratio != null ? ` (${Math.round(m.m.ratio)}%)` : ""}` : "–"));
     } else row("필요한 내 돈", () => "🔎 집 찾기에서 보유 현금을 넣으면 계산해요");
-    if (ms.some(m => m.fc)) row("권역 AI 예측 (3개월)", (p, m) => (m.fc ? el("span", `rf-fc ${m.fc.call}`, `${m.zone.name} ${m.fc.call === "up" ? "▲ 상승" : "▼ 하락"} ${m.fc.prob}%`) : m.zone ? `${m.zone.name} · 예측 없음` : "–"));
+    if (ms.some(m => m.fc)) row("권역 AI 예측 (3개월)", (p, m) => (m.fc ? el("span", `rf-fc ${m.fc.call}`, m.fc.prob < 55 ? `${m.zone.name} 모르겠음` : `${m.zone.name} ${m.fc.call === "up" ? "▲ 상승" : "▼ 하락"} ${m.fc.prob}%`) : m.zone ? `${m.zone.name} · 예측 없음` : "–"));
     const wrap = el("div", "rf-cmp-wrap"); wrap.append(tbl);
     return wrap;
   }
@@ -819,7 +819,7 @@
         el("div", "rf-meta", `평당 ${won(r.pyeong_12m)}${r._jeonse ? ` · 전세가율 약 ${Math.round((r._jeonse / r._price) * 100)}%` : ""}${r._jeonse && r._jeonse / r._price >= 0.8 ? " ⚠ 80%↑" : ""}`),
         el("div", fit ? "rf-fit ok" : "rf-fit", `${purpose === "jeonse" ? "필요한 보증금" : "필요한 내 돈"} ${won(need)} ${fit ? `✓ 가능 (여유 ${won((purpose === "jeonse" ? jm : cash) - need)})` : cash ? "✗ 모자람" : ""}`),
         el("div", "rf-meta", note));
-      if (fc) li.append(el("div", `rf-fc ${fc.call}`, `🔮 ${zone.name} 3개월 AI 예측: ${fc.call === "up" ? "▲ 상승" : "▼ 하락"} ${fc.prob}% (권역 전체, 이 집 예측 아님)`));
+      if (fc) li.append(el("div", `rf-fc ${fc.call}`, `🔮 ${zone.name} 3개월 AI 예측: ${fc.prob < 55 ? "모르겠음" : `${fc.call === "up" ? "▲ 상승" : "▼ 하락"} ${fc.prob}%`} (권역 전체, 이 집 예측 아님)`));
       li.append(sizeBox(r, A, pair));
       const aiB = el("button", "rf-add rf-ai-btn", "🤖"); aiB.type = "button"; aiB.title = "AI 분석"; aiB.addEventListener("click", () => analyze({ ...r, area: A, areaFromCard: true }));
       li.firstChild.append(nm, el("span", "rf-btns"));

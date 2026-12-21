@@ -44,7 +44,7 @@
     { id: "n-forecast", name: "AI 예측", where: `${N} 위쪽 [🔮 예측]`, say: "내일 코스피 예측, 시세 전망", go: { press: "#aiFcBtn", sel: "#aiFc" } },
     { id: "n-score", name: "AI 예측 성적표", where: `${N} 위쪽 [🎯 성적]`, say: "적중률, 맞힌 비율", go: { press: "#aiScoreBtn", sel: "#aiScore" } },
     { id: "n-verdict", name: "AI 예측 결과", where: `${N} [AI 판단 결과] 탭 안의 [AI 예측 결과]`, say: "예측이 맞았는지 하나씩 확인, 왜 틀렸는지, AI 판단 결과", go: { tab: "reflect", vd: "result", sel: "#aiVerdict" } },
-    { id: "n-future", name: "향후 예측 상품 목록", where: `${N} [AI 판단 결과] 탭 안의 [향후 예측] → [📋 상품 목록]`, say: "어떤 상품이 오르고 내릴지 한눈에, 앞으로의 방향·확률, 예측 모델 설명", go: { tab: "reflect", vd: "future", fu: "list", sel: "#aiFuture" } },
+    { id: "n-future", name: "향후 예측 상품 목록", where: `${N} [AI 판단 결과] 탭 안의 [향후 예측] → [📋 상품 목록]`, say: "국내 상장 ETF 60여 개·코스피·코스닥·환율·금리·원자재가 오르고 내릴지 한눈에, 이름으로 찾기, 앞으로의 방향·확률, 예측 모델 설명", go: { tab: "reflect", vd: "future", fu: "list", sel: "#aiFuture" } },
     { id: "n-futtime", name: "기간별 예측 목록", where: `${N} [AI 판단 결과] 탭 안의 [향후 예측] → [⏱ 기간별 목록]`, say: "3일 뒤·1주일 뒤·한 달 뒤 예측, 기간 고르기, AI 분석 근거", go: { tab: "reflect", vd: "future", fu: "time", sel: "#aiFuture .fl-times" } },
     { id: "n-futchart", name: "예측 그래프", where: `${N} [AI 판단 결과] 탭 안의 [향후 예측] → [📈 그래프]`, say: "움직일 범위 그래프, 다가오는 일정(FOMC·금리 결정), 상품담기에서 받은 예측", go: { tab: "reflect", vd: "future", fu: "chart", sel: "#aiFuture" } },
     { id: "n-compare", name: "상품 비교", where: `${N} [비교] 탭`, say: "코스피와 금 비교, 수익률 비교 그래프, AI 해석", go: { tab: "compare", sel: "#tabCompare" } },
