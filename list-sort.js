@@ -322,7 +322,8 @@
   document.head.append(my);
   // 예측 탭 = [AI 예측 결과](ai-verdict.js, 2026-12-05) — 1일·3일·1주·1달 전에 한 AI 예측이 맞았는지
   //                 + [향후 예측](ai-future.js, 2026-12-21) — 상품마다 앞으로의 방향·확률·움직일 범위 그래프
-  for (const src of ["ai-verdict.js", "ai-future.js"]) {
+  // news-test.js(2026-12-22) = AI 예측 결과 맨 아래 🧪 뉴스 신호 시험 칸(예측에는 안 쓰임) — ai-verdict.js 보다 먼저
+  for (const src of ["news-test.js", "ai-verdict.js", "ai-future.js"]) {
     const av = document.createElement("script");
     av.src = src; av.async = false;
     document.head.append(av);

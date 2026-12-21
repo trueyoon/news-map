@@ -42,6 +42,7 @@
     { id: "n-filter", name: "필터", where: `${N} 옆 칸 탭 줄 오른쪽 끝 [필터]`, say: "안 보이게 숨기기, 사라진 시세 칸 다시 켜기", go: { press: "#filterBtn", sel: "#filterPanel" } },
     // ── 뉴스 지도: AI·비교 ──
     { id: "n-verdict", name: "AI 예측 결과", where: `${N} [예측] 탭 안의 [AI 예측 결과]`, say: "예측이 맞았는지 하나씩 확인, 왜 틀렸는지, AI 예측 성적표, 적중률, 말한 확률이 맞는지, 상품별 성적", go: { tab: "reflect", vd: "result", sel: "#aiVerdict" } },
+    { id: "n-newstest", name: "뉴스 신호 시험", where: `${N} [예측] 탭 안의 [AI 예측 결과] 맨 아래 '🧪 뉴스도 넣으면 더 잘 맞을까?'(눌러서 펼치기)`, say: "예측에 뉴스가 들어가는지, 뉴스를 넣으면 더 맞는지 시험 성적", go: { tab: "reflect", vd: "result", sel: "#newsTest" } },
     { id: "n-future", name: "향후 예측 상품 목록", where: `${N} [예측] 탭 안의 [향후 예측] → [📋 상품 목록]`, say: "AI 예측, 내일 코스피 예측, 시세 전망, 움직일 범위 그래프·예측 근거 자료(상품을 누르면), 다가오는 큰 일정(FOMC·금리 결정), 국내 상장 ETF 60여 개·코스피·코스닥·환율·금리·원자재가 오르고 내릴지 한눈에, 이름으로 찾기, 앞으로의 방향·확률, 예측 모델 설명", go: { tab: "reflect", vd: "future", fu: "list", sel: "#aiFuture" } },
     { id: "n-futtime", name: "기간별 예측 목록", where: `${N} [예측] 탭 안의 [향후 예측] → [⏱ 기간별 목록]`, say: "3일 뒤·1주일 뒤·한 달 뒤 예측, 기간 고르기, AI 분석 근거", go: { tab: "reflect", vd: "future", fu: "time", sel: "#aiFuture .fl-times" } },
     { id: "n-compare", name: "상품 비교 그래프", where: `${N} [내 상품] 탭의 '📊 나란히 비교' 칸(담은 것 중 체크한 상품끼리)`, say: "코스피와 금 비교, 수익률 비교 그래프, 같이 움직이는 짝, 집값 지수와 비교", go: { tab: "cart", sel: "#cart .ct-cmp" } },
