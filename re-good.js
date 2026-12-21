@@ -41,11 +41,11 @@
   const pane = el("section", "pane gn"); pane.id = "pane-good"; pane.setAttribute("role", "tabpanel"); pane.hidden = true;
   anchor.after(pane);
   let active = false;
-  // 안쪽 탭(2026-12-21 사용자 "내가 지정한 지역의 호재를 구 단위로"): 전체 호재(예전 그대로) | 내 지역 호재 | 지역 설정 — 뒤의 둘은 re-good-area.js
-  const VIEWS = [["all", "📣 전체 호재"], ["mine", "📍 내 지역 호재"], ["set", "⚙ 지역 설정"]];
+  // 안쪽 탭(2026-12-21 사용자 "내가 지정한 지역의 호재를 구 단위로"): 전체 호재(예전 그대로) | 내 지역 호재(re-good-area.js). 지역 고르기는 내 지역 호재 화면 안에서(같은 날 사용자 "두 개의 기능을 하나로 합쳐 줘") — "set" 은 고르는 칸을 펼쳐서 엶
+  const VIEWS = [["all", "📣 전체 호재"], ["mine", "📍 내 지역 호재"]];
   const AREA = globalThis.REGOOD_AREA_UI || null;
-  let view = AREA ? store.get("reGoodView", "all") : "all"; if (!VIEWS.some(v => v[0] === view)) view = "all";
-  function setView(v) { if (!AREA || !VIEWS.some(x => x[0] === v)) return; view = v; store.set("reGoodView", v); pane.scrollTop = 0; render(); }
+  let view = AREA ? store.get("reGoodView", "all") : "all"; if (view === "set") view = "mine"; if (!VIEWS.some(v => v[0] === view)) view = "all";
+  function setView(v) { if (AREA && v === "set") { AREA.openPicker(); v = "mine"; } if (!AREA || !VIEWS.some(x => x[0] === v)) return; view = v; store.set("reGoodView", v); pane.scrollTop = 0; render(); }
   function nav() {
     const n = el("div", "gn-nav"); n.setAttribute("role", "group");
     for (const [v, lab] of VIEWS) { const k = v === "mine" ? AREA.picked().length : 0, b = el("button", v === view ? "on" : null, k ? `${lab} ${k}` : lab); b.type = "button"; b.dataset.gn = v; b.setAttribute("aria-pressed", String(v === view)); b.addEventListener("click", () => setView(v)); n.append(b); }
@@ -160,10 +160,9 @@
   async function render() {
     if (!active) return;
     const my = ++seq;
-    if (AREA && view === "set") { pane.replaceChildren(nav(), AREA.settings(setView)); return; }
     if (AREA && view === "mine") {
-      const draw = D => { const top = nav(); pane.replaceChildren(top, AREA.mine({ D, H: { yoyOf, fcOf, goFind, goMap, nameOfKey }, go: setView, redraw: () => { if (active && view === "mine") draw(D); } })); };
-      if (!cache) pane.replaceChildren(nav(), el("p", "gn-note", "불러오는 중…"));
+      const draw = D => { const top = nav(); pane.replaceChildren(top, AREA.mine({ D, H: { yoyOf, fcOf, goFind, goMap, nameOfKey }, redraw: () => { if (!active || view !== "mine") return; draw(D); if (!D && AREA.picked().length) render(); } })); };
+      if (!cache) draw(null);                                                                   // 지역 고르기는 바로 쓸 수 있게, 값은 받는 대로
       let D = null;
       if (AREA.picked().length) { try { D = await load(); } catch (e) { console.warn("re-good area", e); } }   // 값·AI 예측을 못 받아도 소식은 보여 줌
       if (my === seq && active) draw(D);

@@ -8,10 +8,12 @@
 // - 엑셀(2026-12-18): "엑셀로 줘" → 답 아래 [📥 엑셀 받기]. 표는 서버가 DB 그대로 채워 주고(files) 파일은 xlsx-lite.js 가 이 브라우저에서 만듦. 표는 기억에만(대화 기록엔 조건만) → 새로 연 뒤엔 mode=excel 로 다시 받음.
 // - 길 안내(2026-12-18): "전세가율은 어디서 봐?" → 답 속 [이름](go:열쇠) 가 단추가 되고, 누르면 그 화면을 열어 줌(guide-core.js 목록 · guide.js 여는 법).
 // - 2단계(같은 날): 부동산 페이지에도(re-impact.js 가 맨 마지막에 불러옴) — 부동산 도구(지역 시세·단지·소식·권역 예측·순위), 지금 보는 단지를 알려 줌.
+// - 이어받기(2026-12-21 사용자 "답변을 기다리는 동안 다른 곳을 가도 계속 돌아가게"): 질문마다 번호(job)를 붙여 보냄 → 서버가 끝까지 답을 만들어 맡아 둠 → 페이지를 옮기거나 휴대폰에서 다른 앱에 다녀와도 그 번호로 이어받음.
+//   그래서 대화도 두 페이지가 하나로(예전엔 페이지마다 따로 — quokkaChatRe 는 처음 열 때 합침). 창을 닫아 두었으면 아이콘에 "답이 나왔어요".
 (() => {
   if (typeof db === "undefined" || typeof SUPABASE_URL === "undefined") return;
   const RE = /real-estate/.test(location.pathname);              // 부동산 페이지
-  const KEY = RE ? "quokkaChatRe" : "quokkaChat", MAXKEEP = 40;   // 대화는 페이지마다 따로
+  const KEY = "quokkaChat", OLD = "quokkaChatRe", PEND = "quokkaPending", UNREAD = "quokkaUnread", MAXKEEP = 80;   // 대화는 두 페이지가 함께
   let curPlace = null;
   if (RE && typeof openPlace === "function") {                    // 지금 보는 단지·건물 기억(가장 바깥에서 감쌈)
     const base = openPlace;
@@ -59,6 +61,7 @@
 .qk-btn .qk-tip { position: absolute; right: 74px; bottom: 18px; white-space: nowrap; background: #3a2a1e; color: #fff8ee; font-size: 12.5px; font-weight: 700;
   padding: 5px 10px; border-radius: 10px; opacity: 0; pointer-events: none; transition: opacity .15s; }
 .qk-btn:hover .qk-tip { opacity: 1; }
+.qk-btn.busy .qk-tip, .qk-btn.ready .qk-tip { opacity: 1; } .qk-btn.ready .qk-tip { pointer-events: auto; background: #a97f58; color: #fff; border-color: #a97f58; font-weight: 700; }
 .qk-btn[aria-expanded="true"] .qk-tip { display: none; }
 .qk-btn.busy svg { animation: qk-bob .9s ease-in-out infinite; }
 @keyframes qk-bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-4px) } }
@@ -111,14 +114,15 @@
 .qk-note { font-size: 11px; color: var(--muted, #9ca3af); margin-top: 5px; }
 @media (max-width: 600px) {
   .qk-btn { width: 56px; height: 56px; right: 12px; bottom: 12px; }
-  .qk-btn .qk-tip { display: none; }
+  .qk-btn:not(.busy, .ready) .qk-tip { display: none; }
   .qk-pane { right: 0; left: 0; bottom: 0; width: 100vw; height: 82vh; border-radius: 16px 16px 0 0; }
 }`;
   document.head.append(css);
 
   // ── 기록 ──
-  let log = [];
-  try { log = JSON.parse(localStorage.getItem(KEY) || "[]").filter(m => m && m.text); } catch { log = []; }
+  const readList = k => { try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v.filter(m => m && m.text) : []; } catch { return []; } };
+  let log = readList(KEY);
+  { const old = readList(OLD); if (old.length) { log = RE ? [...log, ...old] : [...old, ...log]; try { localStorage.setItem(KEY, JSON.stringify(log.slice(-MAXKEEP))); } catch { /* 저장 못 함 */ } } try { localStorage.removeItem(OLD); } catch { /* 없음 */ } }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(log.slice(-MAXKEEP))); } catch { /* 저장 못 함 */ } };
 
   // ── 답 글 그리기(안전하게: **굵게**, [글](https 주소), [글](go:화면 열쇠), "- " 목록만) ──
@@ -165,12 +169,17 @@
     if (globalThis.XLSXL) return ok();
     const s = document.createElement("script"); s.src = "xlsx-lite.js"; s.onload = ok; s.onerror = () => { xlLib = null; no(new Error("엑셀 만드는 파일을 못 불러왔어요")); }; document.head.append(s);
   }));
+  // 연결이 끊긴 오류(페이지 이동·인터넷 끊김)에는 net 표시 → 질문이면 번호로 이어받음
+  const netErr = m => Object.assign(new Error(m), { net: true });
   async function callAi(mode, body) {
     const token = (await db.auth.getSession()).data.session?.access_token;
     if (!token) throw new Error("로그인이 필요해요. 다시 로그인한 뒤 해 봐 주세요.");
-    const r = await fetch(`${SUPABASE_URL}/functions/v1/site-ai?mode=${mode}`, { method: "POST",
-      headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
-    const j = await r.json().catch(() => ({ error: `서버 응답을 읽지 못했어요 (${r.status})` }));
+    const text = JSON.stringify(body), keepalive = new Blob([text]).size < 60000;                 // 누르자마자 페이지를 옮겨도 질문은 서버에 닿게(브라우저 한도 64KB)
+    let r, j;
+    try { r = await fetch(`${SUPABASE_URL}/functions/v1/site-ai?mode=${mode}`, { method: "POST", keepalive,
+      headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` }, body: text }); }
+    catch { throw netErr("인터넷 연결이 끊겼어요. 다시 해 봐 주세요."); }
+    try { j = await r.json(); } catch { if (r.ok) throw netErr("답을 받다가 연결이 끊겼어요."); j = { error: `서버 응답을 읽지 못했어요 (${r.status})` }; }
     if (!r.ok || j.error) throw new Error(j.error || `서버 오류 (${r.status})`);
     return j;
   }
@@ -212,6 +221,7 @@
         st.textContent = "저장 중…";
         const { data, error } = await db.from("qk_saved").insert({ page: RE ? "re" : "news", question: q.slice(0, 2000), answer: String(m.text).slice(0, 20000), tools: m.tools || [], asked_at: m.ts || null }).select("id").single();
         if (error) { st.textContent = /qk_saved|relation|schema cache/i.test(error.message) ? "저장 칸 준비 전(SQL 필요)" : `저장 못 함: ${error.message.slice(0, 40)}`; return; }
+        for (const x of log) if (x === m || (m.ts && x.ts === m.ts)) x.saved = data.id;               // 그사이 대화를 다시 읽었을 수도
         m.saved = data.id; save(); st.className = "qk-star on"; st.textContent = "★ 저장됨";
       };
       (b.querySelector(".qk-meta") || b.appendChild(mk("div", "qk-meta"))).append(st);
@@ -221,9 +231,10 @@
   }
 
   // ── 창 ──
+  const TIP = "쿼카에게 물어보기";
   const btn = mk("button", "qk-btn");
   btn.type = "button"; btn.setAttribute("aria-label", "쿼카 AI 열기 — 이 사이트 자료로 답해요"); btn.setAttribute("aria-expanded", "false");
-  btn.append(quokka(50), mk("span", "qk-tip", "쿼카에게 물어보기"));
+  btn.append(quokka(50), mk("span", "qk-tip", TIP));
   const pane = mk("section", "qk-pane"); pane.hidden = true; pane.setAttribute("aria-label", "쿼카 AI 대화");
   const head = mk("div", "qk-head"), title = mk("div", "qk-t"), quota = mk("small");
   title.append(mk("b", null, "쿼카 AI"), quota);
@@ -235,7 +246,7 @@
   const foot = mk("div", "qk-foot"), row = mk("div", "qk-row"), ta = mk("textarea"), send = mk("button", null, "보내기");
   ta.rows = 1; ta.placeholder = "무엇이든 물어보세요"; ta.title = "Enter 보내기 · Shift+Enter 줄바꿈"; ta.maxLength = 2000; send.type = "button";
   row.append(ta, send);
-  foot.append(row, mk("div", "qk-note", "답은 참고용이에요 · 투자 권유가 아니에요 · 대화는 이 브라우저에만, ☆ 저장한 답은 내 계정에 남아요"));
+  foot.append(row, mk("div", "qk-note", "답은 참고용이에요 · 투자 권유가 아니에요 · 대화는 이 브라우저에만, ☆ 저장한 답은 내 계정에 남아요 · 기다리는 동안 다른 화면에 가도 돼요"));
   pane.append(head, box, foot);
   document.body.append(pane, btn);
 
@@ -301,56 +312,104 @@
       intro.append(chips);
       box.append(intro);
     } else log.forEach((m, i) => box.append(bubble(m, i)));
+    if (pend) { const w = mk("div", "qk-who"); w.append(quokka(26), waitBox); box.append(w); paintWait(); }
     box.scrollTop = box.scrollHeight;
   }
   const open = on => {
     pane.hidden = !on; btn.setAttribute("aria-expanded", String(on));
-    if (on) { draw(); setTimeout(() => ta.focus(), 30); }
+    if (on) { setUnread(false); draw(); setTimeout(() => ta.focus(), 30); }
   };
   btn.onclick = () => open(pane.hidden);
   bClose.onclick = () => { open(false); btn.focus(); };
-  bNew.onclick = () => { if (busy) return; log = []; save(); setView("chat"); ta.focus(); };
+  bNew.onclick = () => { if (pend) return; log = []; save(); setView("chat"); ta.focus(); };
   pane.addEventListener("keydown", e => { if (e.key === "Escape") { open(false); btn.focus(); } });
   ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(ta.value); } });
   ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = `${Math.min(120, ta.scrollHeight)}px`; });
   send.onclick = () => ask(ta.value);
 
   // ── 묻기 ──
-  let busy = false;
+  // 기다리는 질문 = { job, at }. 브라우저에 적어 두어 다른 페이지·다른 탭도 같은 질문을 이어받음. direct = 이 화면이 답을 바로 받는 중(끊기면 번호로 물어봄)
+  let pend = null, direct = false, tick = 0, timer = 0;
+  const waitBox = mk("div", "qk-msg ai qk-wait");
+  const tip = btn.querySelector(".qk-tip");
+  const canStore = (() => { try { localStorage.setItem("quokkaTest", "1"); localStorage.removeItem("quokkaTest"); return true; } catch { return false; } })();
+  const freshLog = () => { if (!canStore) return; const cur = readList(KEY); if (JSON.stringify(cur) !== JSON.stringify(log.slice(-MAXKEEP))) log = cur; };   // 다른 탭이 고쳤을 때만 바꿈(받아 둔 엑셀 표를 잃지 않게)
+  const readPend = () => { try { const p = JSON.parse(localStorage.getItem(PEND) || "null"); return p?.job ? p : null; } catch { return null; } };
+  const paintTip = () => { tip.textContent = pend ? "답 찾는 중… 다른 화면에 가도 돼요" : btn.classList.contains("ready") ? "답이 나왔어요! 눌러서 보기" : TIP; };
+  const paintWait = () => { if (pend) waitBox.textContent = `🐾 자료 찾는 중… ${Math.max(0, Math.round((Date.now() - pend.at) / 1000))}초`; };
+  function setUnread(on) { try { if (on) localStorage.setItem(UNREAD, "1"); else localStorage.removeItem(UNREAD); } catch { /* 기억 없음 */ } btn.classList.toggle("ready", on); paintTip(); }
+  function setPend(p, keep) {                                      // keep = 이미 적혀 있던 것을 읽기만
+    pend = p;
+    if (!keep) try { if (p) localStorage.setItem(PEND, JSON.stringify(p)); else localStorage.removeItem(PEND); } catch { /* 기억 없음 */ }
+    send.disabled = !!p; btn.classList.toggle("busy", !!p); paintTip();
+    clearInterval(tick); if (p) tick = setInterval(paintWait, 1000); else clearTimeout(timer);
+  }
+  const answerOf = j => {
+    const d = new Date(), files = (j.files || []).map(f => { const keep = { title: f.title, filename: f.filename, spec: f.spec, rows: f.rows, cut: f.cut, tabs: f.tabs }; if (f.sheets) sheetsOf.set(keep, f); return keep; });   // 이어받은 답엔 표가 없음 → 누를 때 다시 받음
+    if (j.limit) quota.textContent = `오늘 ${j.used}/${j.limit}번 썼어요 · 이 사이트 자료로 답해요`;
+    return { role: "ai", text: j.answer, ts: d.toISOString(), tools: (j.tools || []).map(t => t.name), ...(files.length ? { files } : {}), at: `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`, cost: j.cost_usd };
+  };
+  // 답(또는 오류)을 대화에 한 번만 적음 — 다른 탭이 먼저 받았으면 그쪽이 적은 것을 다시 읽기만
+  function settle(job, msg) {
+    const mine = pend?.job === job && (!canStore || readPend()?.job === job);
+    freshLog();
+    if (mine) {
+      log.push(msg); save(); setPend(null);
+      if (pane.hidden) setUnread(true);
+      callAi("done", { job }).catch(() => {});                      // 서버에 맡겨 둔 답 지우기(못 지우면 하루 뒤 저절로)
+      dispatchEvent(new Event("qk:cost"));                          // 💰 AI 비용 숫자 새로
+    } else setPend(readPend(), true);
+    if (!pane.hidden) draw();
+  }
+  async function poll() {
+    clearTimeout(timer);
+    if (!pend || direct) return;
+    const { job, at } = pend, age = Date.now() - at;
+    let next = age < 60e3 ? 2500 : 4000;
+    if (document.visibilityState === "visible" && !btn.hidden) {
+      try {
+        const j = await callAi("result", { job });
+        if (pend?.job !== job) return;
+        if (j.status === "done") return settle(job, j.result?.answer ? answerOf(j.result) : { role: "error", text: `😢 ${j.result?.error || "답을 읽지 못했어요. 다시 물어봐 주세요."}` });
+        if (j.status === "lost") return settle(job, { role: "error", text: "😢 답을 만들다가 서버에서 끊겼어요. 다시 물어봐 주세요." });
+        if (j.status === "none" && age > 20e3) return settle(job, { role: "error", text: "😢 질문이 서버에 닿지 않았거나 답을 맡아 두는 시간(하루)이 지났어요. 다시 물어봐 주세요." });
+      } catch { next = 5000; }                                      // 인터넷이 돌아오면 다시
+    }
+    if (pend?.job === job) { clearTimeout(timer); timer = setTimeout(poll, next); }
+  }
+  function resume() {                                              // 페이지를 새로 열었거나 다른 탭·앱에 다녀왔을 때
+    const p = readPend();
+    if (canStore && p?.job !== pend?.job) { freshLog(); setPend(p, true); if (!pane.hidden) draw(); }
+    if (pend) poll();
+  }
   async function ask(q, card) {
     q = String(q || "").trim();
-    if (!q || busy) return;
+    if (!q || pend) return;
     if (view !== "chat") setView("chat");
-    busy = true; send.disabled = true; btn.classList.add("busy");
     ta.value = ""; ta.style.height = "auto";
-    const history = log.filter(m => m.role === "user" || m.role === "ai").slice(-10).map(m => ({ role: m.role === "ai" ? "assistant" : "user", text: m.text }));
-    log.push({ role: "user", text: q }); save(); draw();
-    const wait = mk("div", "qk-who"), wb = mk("div", "qk-msg ai qk-wait", "🐾 자료 찾는 중…");
-    wait.append(quokka(26), wb); box.append(wait); box.scrollTop = box.scrollHeight;
-    const t0 = Date.now(), tick = setInterval(() => { wb.textContent = `🐾 자료 찾는 중… ${Math.round((Date.now() - t0) / 1000)}초`; }, 1000);
-    try {
-      const reTab = () => (detailOpen() ? "단지 상세" : document.querySelector(".side-tabs button[aria-selected=\"true\"]")?.textContent?.trim() || "");
-      const pop = card || popupNow();   // 카드 단추로 물으면 그 카드 글
-      const context = RE ? { page: "re", tab: reTab(), popup: card || popupNow(), place: placeNow(), lang: "ko", guide: true }
-        : { tab: document.getElementById("side")?.dataset.tab || "", popup: pop, lang: typeof LANG === "string" ? LANG : "ko", guide: true };
-      const j = await callAi("ask", { question: q, history, context });
-      const d = new Date(), files = (j.files || []).map(f => { const keep = { title: f.title, filename: f.filename, spec: f.spec, rows: f.rows, cut: f.cut, tabs: f.tabs }; sheetsOf.set(keep, f); return keep; });
-      log.push({ role: "ai", text: j.answer, ts: d.toISOString(), tools: (j.tools || []).map(t => t.name), ...(files.length ? { files } : {}), at: `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`, cost: j.cost_usd });
-      if (j.limit) quota.textContent = `오늘 ${j.used}/${j.limit}번 썼어요 · 이 사이트 자료로 답해요`;
-    } catch (e) {
-      log.push({ role: "error", text: `😢 ${e.message || e}` });
-    } finally {
-      clearInterval(tick); busy = false; send.disabled = false; btn.classList.remove("busy");
-      save(); if (!pane.hidden) draw();
-    }
+    const history = log.filter(m => m.role === "user" || m.role === "ai").slice(-10).map(m => ({ role: m.role === "ai" ? "assistant" : "user", text: String(m.text).slice(0, 4000) }));
+    const job = crypto.randomUUID();
+    log.push({ role: "user", text: q }); save(); setUnread(false); setPend({ job, at: Date.now() }); draw();
+    const reTab = () => (detailOpen() ? "단지 상세" : document.querySelector(".side-tabs button[aria-selected=\"true\"]")?.textContent?.trim() || "");
+    const pop = card || popupNow();                                // 카드 단추로 물으면 그 카드 글
+    const context = RE ? { page: "re", tab: reTab(), popup: pop, place: placeNow(), lang: "ko", guide: true }
+      : { tab: document.getElementById("side")?.dataset.tab || "", popup: pop, lang: typeof LANG === "string" ? LANG : "ko", guide: true };
+    direct = true;
+    try { const j = await callAi("ask", { question: q, history, context, job }); direct = false; settle(job, answerOf(j)); }
+    catch (e) { direct = false; if (e.net) poll(); else settle(job, { role: "error", text: `😢 ${e.message || e}` }); }
   }
+  addEventListener("storage", e => { if (e.key === PEND || e.key === KEY) { freshLog(); if (e.key === PEND) { setPend(readPend(), true); if (pend && !direct) timer = setTimeout(poll, 2500); } if (!pane.hidden) draw(); } if (e.key === UNREAD) { btn.classList.toggle("ready", !!e.newValue); paintTip(); } });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") resume(); });
+  addEventListener("pageshow", e => { if (e.persisted) { direct = false; resume(); } });
 
   // 로그인 화면·자동 로그아웃 때는 숨김(#app 이 보일 때만)
   const app = document.getElementById("app");
-  const sync = () => { const show = !app || (!app.hidden && getComputedStyle(app).display !== "none"); btn.hidden = !show; if (!show) pane.hidden = true; };
+  let shown = false;
+  const sync = () => { const show = !app || (!app.hidden && getComputedStyle(app).display !== "none"); btn.hidden = !show; if (!show) pane.hidden = true; else if (!shown) resume(); shown = show; };
   if (app) new MutationObserver(sync).observe(app, { attributes: true, attributeFilter: ["hidden", "style", "class"] });
+  try { if (localStorage.getItem(UNREAD)) setUnread(true); } catch { /* 기억 없음 */ }
   sync();
-  const askAbout = (q, card) => { open(true); if (busy) return; ask(q, String(card || "").slice(0, 590)); };
+  const askAbout = (q, card) => { open(true); if (pend) return; ask(q, String(card || "").slice(0, 590)); };
   globalThis.QUOKKA = { open: () => open(true), close: () => open(false), saved: () => { open(true); setView("saved"); }, ask, askAbout };
   { const s = document.createElement("script"); s.src = "qk-ask.js"; document.head.append(s); }   // 3단계 카드 단추
   for (const f of ["guide-core.js", "guide.js"]) { const s = document.createElement("script"); s.src = f; s.async = false; document.head.append(s); }   // 길 안내(순서대로)
