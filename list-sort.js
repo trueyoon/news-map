@@ -312,11 +312,11 @@
   const th = document.createElement("script");
   th.src = "theme.js";
   document.head.append(th);
-  // 상품 비교 탭(compare.js, 2026-12-03) — 시세 품목·종목·ETF 를 골라 같은 그래프·표·같이 움직이는 정도로 비교
+  // 비교 그래프 부품(compare.js) — 아래 [내 상품] 탭이 씀(옛 [비교] 탭)
   const cp = document.createElement("script");
   cp.src = "compare.js"; cp.async = false;
   document.head.append(cp);
-  // 상품담기 및 비교 탭(cart.js, 2026-12-04) — 주식·ETF·시세·부동산을 담아 두고 골라서 비교 + AI 분석·예측(내일·3일·1주·1달)·채점 (옛 "내 자산" 탭을 바꿈)
+  // 내 상품 탭(cart.js, 2026-12-04, 옛 이름 상품담기 및 비교) — 주식·ETF·시세·부동산을 담아 두고 골라서 비교 + AI 분석·예측(내일·3일·1주·1달)·채점 (옛 "내 자산" 탭을 바꿈)
   const my = document.createElement("script");
   my.src = "cart.js"; my.async = false;
   document.head.append(my);

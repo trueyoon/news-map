@@ -166,7 +166,7 @@
       el("p", null, "AI 가 그때 \"오를까, 내릴까\"라고 한 예측을 실제 값과 맞춰 봐요. 기간 뒤 값이 예측할 때보다 높으면 상승이 맞음, 낮으면 하락이 맞음이에요. (새 계산 방식을 쓴 12월 17일 예측부터)"));
     if (R?.some(r => r.wide)) {
       const sc = el("div", "av-scope"); sc.setAttribute("role", "tablist");
-      for (const [v, t, s] of [[false, "🤖 대표 상품", "아침 AI 예측 · 상품담기"], [true, "🔭 ETF 전체·지수", "계산식이 방향을 말한 것"]]) { const b = el("button", v === wideOn ? "on" : ""); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(v === wideOn)); b.append(el("b", null, t), el("small", null, s)); b.onclick = () => { wideOn = v; store.set("aiVdWide", v); draw(); }; sc.append(b); }
+      for (const [v, t, s] of [[false, "🤖 대표 상품", "아침 AI 예측 · 내 상품"], [true, "🔭 ETF 전체·지수", "계산식이 방향을 말한 것"]]) { const b = el("button", v === wideOn ? "on" : ""); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(v === wideOn)); b.append(el("b", null, t), el("small", null, s)); b.onclick = () => { wideOn = v; store.set("aiVdWide", v); draw(); }; sc.append(b); }
       head.append(sc);
     } else wideOn = false;
     if (wideOn && conf === "hold") conf = "all";
@@ -252,7 +252,7 @@
     box.append(sum);
 
     // 줄
-    const groups = [["ai", wideOn ? "🔭 ETF 전체·지수 (화~토 아침 7시 10분, 계산식)" : "🔮 사이트 AI 예측 (매일 아침 7시 25분)"], ["cart", "🛒 상품담기에서 한 예측"]];
+    const groups = [["ai", wideOn ? "🔭 ETF 전체·지수 (화~토 아침 7시 10분, 계산식)" : "🔮 사이트 AI 예측 (매일 아침 7시 25분)"], ["cart", "🛒 [내 상품]에서 한 예측"]];
     for (const [src, title] of groups) {
       const gx = xs.filter(r => r.src === src);
       if (!gx.length) continue;
@@ -313,7 +313,7 @@
     if (rv?.actual) s.append(el("div", "av-rvline", `📰 ${rv.actual}`));
     d.append(s);
     const body = el("div", "av-why");
-    body.append(el("small", "av-muted", `예측: ${mdw(r.day)} · 기준 ${String(r.base_date || "").slice(0, 10) ? md(String(r.base_date).slice(0, 10)) : "–"} 값${r.target_date ? ` → 결과 ${md(String(r.target_date).slice(0, 10))} 값` : ""}${r.src === "cart" ? " · 🛒 상품담기" : ""}`));
+    body.append(el("small", "av-muted", `예측: ${mdw(r.day)} · 기준 ${String(r.base_date || "").slice(0, 10) ? md(String(r.base_date).slice(0, 10)) : "–"} 값${r.target_date ? ` → 결과 ${md(String(r.target_date).slice(0, 10))} 값` : ""}${r.src === "cart" ? " · 🛒 내 상품" : ""}`));
     if (r.reason) body.append(el("div", null, `💬 ${r.reason}`));
     if (r.flip && r.outcome !== 0) body.append(el("div", "av-muted", `↩ 틀리게 되는 경우: ${r.flip}`));
     if (rv) {

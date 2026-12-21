@@ -269,7 +269,7 @@
     if (s.isConnected && s.clientWidth) { s.replaceChildren(chart(p, Math.max(240, Math.min(720, Math.floor(s.clientWidth))))); s._w = s.clientWidth; }
   }
   function slotOf(p) {
-    if (p.cart) return el("small", "fu-muted", `🛒 상품담기에서 ${mdw(p.made)}에 분석한 것이에요. 그래프는 [상품담기 및 비교] 탭에 있어요.`);
+    if (p.cart) return el("small", "fu-muted", `🛒 [내 상품] 탭에서 ${mdw(p.made)}에 분석한 것이에요. 그래프도 그 탭에 있어요.`);
     const s = el("div", "fu-slot"); s._p = p; requestAnimationFrame(() => fillSlot(s)); return s;
   }
   // 기간별 목록: 단추를 누르면 그 카드 안에 그래프
