@@ -1,6 +1,7 @@
 // 📍 [호재뉴스] 탭 안의 "내 지역 호재"·"지역 설정" (2026-12-21 사용자 "내가 지정한 지역의 호재를 알 수 있게 지역 설정 탭을 구 단위로, 그 정보가 호재칸에 나오게")
-// - re-impact.js 가 re-good-area-core.js 다음, re-good.js 앞에 불러옴. re-good.js 가 탭(전체 호재 | 내 지역 호재 | 지역 설정)을 그리고 이 파일의 settings()·mine() 을 부름
-// - 지역 설정: 서울 25구 · 경기 47 시·군·구에서 최대 5곳. 기억은 이 브라우저만(reGoodAreas — 휴대폰·PC 따로)
+// - re-impact.js 가 re-good-area-core.js 다음, re-good.js 앞에 불러옴. re-good.js 가 탭(전체 호재 | 내 지역 호재)을 그리고 이 파일의 mine() 을 부름
+// - 지역 고르기는 같은 화면 위쪽에서(같은 날 사용자 "빼려고 지역 설정으로 가는 게 불편 — 하나로"): 이름 = 그 지역만 보기, ✕ = 빼기, [＋ 지역 고르기] = 고르는 칸 펼치기
+// - 서울 25구 · 경기 47 시·군·구에서 최대 5곳. 기억은 이 브라우저만(reGoodAreas — 휴대폰·PC 따로)
 // - 자료: 뉴스 표(고른 곳만, 호재 낱말이 든 한국 기사 — 시청 보도자료 90일·통신사 14일) + re_news_days(하루 정리분, 안 지움). 10분 기억. Claude 안 부름
 // - 구가 있는 시는 "이 구" 소식을 먼저, "○○시 전체" 소식은 꼬리표를 붙여 뒤에. 고른 기간에 없으면 90일로 넓혀 보여 주고, 그래도 없으면 없다고 말하고 같은 권역 소식을 참고로
 (() => {
@@ -21,25 +22,35 @@
   const button = (cls, text, on) => { const b = el("button", cls, text); b.type = "button"; if (on) b.addEventListener("click", on); return b; };
   const save = list => { picked = list; only = null; store.set("reGoodAreas", picked); };
 
-  // ── ⚙ 지역 설정 ──
-  function settings(go) {
+  // ── 지역 고르기(내 지역 호재 화면 위쪽) ──
+  let pickOpen = false;
+  function change(c) {
+    msg = "";
+    if (picked.includes(c)) { const keep = only; save(picked.filter(x => x !== c)); if (keep !== c) only = keep; }
+    else if (picked.length >= MAX) msg = `한 번에 ${MAX}곳까지 고를 수 있어요. 하나를 빼고 다시 골라 주세요.`;
+    else save([...picked, c]);
+  }
+  function picker(redraw) {
+    const wrap = el("div", "ga-pick"), sel = el("div", "ga-sel");
+    const act = (c, key) => { change(c); redraw(); document.querySelector(key)?.focus({ preventScroll: true }); };   // 다시 그려도 누르던 자리 유지(키보드)
+    sel.append(el("b", null, `내 지역 ${picked.length}/${MAX}`));
+    if (picked.length > 1) sel.append(button(`ga-name all${only ? "" : " on"}`, "모두 보기", () => { only = null; redraw(); }));
+    for (const c of picked) {
+      const chip = el("span", `ga-chip${only === c ? " on" : ""}`), n = button("ga-name", full(c), () => { only = only === c || picked.length < 2 ? null : c; redraw(); }), x = button("ga-x", "✕", () => act(c, ".ga-add"));
+      n.title = "누르면 이 지역만 봐요"; n.setAttribute("aria-pressed", String(only === c)); x.title = `${full(c)} 빼기`; x.setAttribute("aria-label", `${full(c)} 빼기`);
+      chip.append(n, x); sel.append(chip);
+    }
+    const open = pickOpen || !picked.length;
+    if (picked.length) { const b = button("ga-add", open ? "✓ 다 골랐어요" : "＋ 지역 고르기", () => { pickOpen = !open; msg = ""; redraw(); }); b.setAttribute("aria-expanded", String(open)); sel.append(b); }
+    else sel.append(el("span", "ga-none", "아래에서 보고 싶은 구·시를 눌러 주세요"));
+    wrap.append(sel);
+    if (msg) wrap.append(el("p", "ga-msg", msg));
+    if (open) wrap.append(choices(c => { pickOpen = true; act(c, `.ga-btns [data-code="${c}"]`); }, redraw));
+    return wrap;
+  }
+  function choices(toggle, redraw) {
     const box = el("div", "ga-set");
-    const redraw = () => box.replaceWith(settings(go));
-    const toggle = c => {
-      msg = "";
-      if (picked.includes(c)) save(picked.filter(x => x !== c));
-      else if (picked.length >= MAX) msg = `한 번에 ${MAX}곳까지 고를 수 있어요. 하나를 빼고 다시 골라 주세요.`;
-      else save([...picked, c]);
-      redraw();
-    };
-    box.append(el("p", "ga-lead", `호재를 보고 싶은 구·시를 골라 주세요. 최대 ${MAX}곳까지 고를 수 있고, 이 기기에 기억돼요.`));
-    const sel = el("div", "ga-sel");
-    sel.append(el("b", null, `고른 지역 ${picked.length}/${MAX}`));
-    for (const c of picked) { const b = button("ga-chip", `${full(c)} ✕`, () => toggle(c)); b.title = "누르면 빼요"; sel.append(b); }
-    if (!picked.length) sel.append(el("span", "ga-none", "아직 없어요"));
-    const goB = button("ga-go", "이 지역 호재 보기 ›", () => go("mine")); goB.disabled = !picked.length; sel.append(goB);
-    box.append(sel);
-    if (msg) box.append(el("p", "ga-msg", msg));
+    box.append(el("p", "ga-lead", `누르면 바로 더해지고, 다시 누르면 빠져요. 최대 ${MAX}곳까지 고를 수 있고 이 기기에 기억돼요.`));
     const seg = el("div", "ga-seg");
     for (const s of ["서울", "경기"]) { const b = button(s === sido ? "on" : null, s === "서울" ? "서울 25개 구" : "경기 시·군·구", () => { sido = s; redraw(); }); b.setAttribute("aria-pressed", String(s === sido)); seg.append(b); }
     box.append(seg);
@@ -91,33 +102,25 @@
 
   // ── 📍 내 지역 호재 ──
   /** D = re-good.js load() 결과(값·AI 예측·전체 호재 — 아직이면 null), H = { yoyOf, fcOf, goFind, goMap, nameOfKey } */
-  function mine({ D, H, go, redraw }) {
+  function mine({ D, H, redraw }) {
     const box = el("div", "ga-mine");
-    if (!picked.length) {
-      box.append(el("p", "ga-lead", "아직 고른 지역이 없어요. 보고 싶은 구를 먼저 골라 주세요."), button("ga-go", "⚙ 지역 고르러 가기 ›", () => go("set")));
-      return box;
-    }
+    box.append(picker(redraw));
+    if (!picked.length) return box;
     const bar = el("div", "ga-bar");
-    if (picked.length > 1) {
-      const f = el("div", "gn-chips");
-      f.append(button(only ? null : "on", "모두", () => { only = null; redraw(); }));
-      for (const c of picked) f.append(button(only === c ? "on" : null, short(c), () => { only = c; redraw(); }));
-      bar.append(f);
-    }
     const per = el("div", "gn-chips"); per.append(el("span", "gn-per-lab", "📅 이 기간에 나온 소식:"));
     for (const [d, lab] of PERIODS) per.append(button(d === days ? "on" : null, lab, () => { days = d; store.set("reGoodAreaDays", d); redraw(); }));
     bar.append(per); box.append(bar);
-    for (const c of picked) if (!only || only === c) box.append(section(c, D, H));
+    for (const c of picked) if (!only || only === c) box.append(section(c, D, H, redraw));
     box.append(el("p", "gn-note", "호재 = 제목에 그 구·동·역 이름이 나온 교통·개발·재건축·공급·생활 편의 소식 중 착공·개통·지정·통과·조성 같은 말이 있는 것. '시 전체' 꼬리표는 구를 콕 집지 않은 시 소식이라 이 구와 관계가 적을 수 있어요. 제목만 보고 고르기 때문에 빠지거나 잘못 들어갈 수 있어요."),
       el("p", "gn-note", "시청 보도자료는 90일, 통신사 기사는 최근 14일치를 바로 읽고, 그보다 오래된 것은 매일 정리해 둔 기록(2026년 11월 9일부터)에서 가져와요. 서울은 구청 보도자료를 모으지 않아서 경기보다 소식이 적어요."),
       el("p", "gn-warn", "⚠ 호재 소식이 있다고 집값이 오른다는 보장은 아니에요. 이미 값에 반영됐거나 계획이 바뀔 수 있어요. 투자 권유가 아니에요."));
     return box;
   }
-  function section(code, D, H) {
+  function section(code, D, H, redraw) {
     const s = el("section", "ga-area"); s.dataset.code = code;
     const head = el("div", "ga-head"); head.append(el("h3", null, `📍 ${full(code)}`));
     const acts = el("div", "gn-acts");
-    acts.append(button(null, "🔎 시세·통계 보기", () => H.goFind(code)), button(null, "🗺 지도", () => H.goMap([code])));
+    acts.append(button(null, "🔎 시세·통계 보기", () => H.goFind(code)), button(null, "🗺 지도", () => H.goMap([code])), button("ga-out", "✕ 빼기", () => { change(code); redraw(); }));
     head.append(acts); s.append(head);
     const st = el("div", "ga-stats");
     if (D) {
@@ -184,19 +187,24 @@
     return w;
   }
 
-  globalThis.REGOOD_AREA_UI = { settings, mine, picked: () => picked.slice(), full, short, set: l => save(l.filter(c => SGG[c]).slice(0, MAX)) };
+  globalThis.REGOOD_AREA_UI = { mine, openPicker: () => { pickOpen = true; }, picked: () => picked.slice(), full, short, set: l => save(l.filter(c => SGG[c]).slice(0, MAX)) };
 
   const css = document.createElement("style");
   css.textContent = `
-.gn-nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 12px; border: 1px solid var(--line); }
+.gn-nav { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; padding: 4px; border-radius: 12px; border: 1px solid var(--line); }
 .gn-nav button { font: inherit; font-size: 14px; font-weight: 700; padding: 8px 6px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; }
 .gn-nav button.on { background: var(--gn-acc); color: #111; }
 .gn-mybar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; padding: 8px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--gn-acc) 55%, transparent); background: color-mix(in srgb, var(--gn-acc) 8%, transparent); }
-.ga-set, .ga-mine { display: grid; gap: 12px; align-content: start; }
+.ga-set, .ga-mine, .ga-pick { display: grid; gap: 12px; align-content: start; }
 .ga-lead { margin: 0; font-size: 14px; line-height: 1.6; } .ga-msg { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--gn-amber); }
 .ga-sel { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--gn-card); color: var(--gn-ink); } .ga-sel > b { font-size: 14px; } .ga-none { color: var(--gn-sub); font-size: 13px; }
-.ga-chip, .gn-mybar button { font: inherit; font-size: 13px; font-weight: 700; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--gn-acc); background: color-mix(in srgb, var(--gn-acc) 18%, transparent); color: var(--text); cursor: pointer; }
-.ga-go { font: inherit; font-size: 14px; font-weight: 800; padding: 8px 16px; border-radius: 999px; border: 0; background: var(--gn-acc); color: #111; cursor: pointer; justify-self: start; } .ga-sel .ga-go { margin-left: auto; } .ga-go:disabled { opacity: .45; cursor: default; }
+.ga-set { padding: 12px; border-radius: 12px; border: 1px dashed var(--gn-acc); }
+.ga-name, .ga-x, .ga-add { font: inherit; font-size: 14px; font-weight: 700; border: 0; background: transparent; color: var(--text); cursor: pointer; padding: 7px 6px 7px 13px; }
+.ga-chip { display: inline-flex; border-radius: 999px; border: 1px solid var(--gn-acc); background: color-mix(in srgb, var(--gn-acc) 14%, transparent); overflow: hidden; } .ga-chip.on { background: var(--gn-acc); } .ga-chip.on button { color: #111; }
+.ga-x { padding: 7px 13px 7px 7px; opacity: .75; } .ga-x:hover { opacity: 1; background: color-mix(in srgb, #ef4444 35%, transparent); }
+.ga-name.all { padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line); } .ga-name.all.on { background: var(--gn-acc); color: #111; border-color: var(--gn-acc); }
+.ga-add { padding: 7px 15px; border-radius: 999px; background: var(--gn-acc); color: #111; }
+.gn-mybar button { font: inherit; font-size: 13px; font-weight: 700; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--gn-acc); background: color-mix(in srgb, var(--gn-acc) 18%, transparent); color: var(--text); cursor: pointer; }
 .ga-seg { display: flex; gap: 6px; } .ga-seg button { font: inherit; font-size: 14px; font-weight: 700; padding: 7px 16px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; } .ga-seg button.on { color: var(--text); border-color: var(--gn-acc); background: color-mix(in srgb, var(--gn-acc) 18%, transparent); }
 .ga-btns { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
 .ga-btns button { font: inherit; font-size: 14px; padding: 9px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--gn-card); color: var(--gn-ink); cursor: pointer; } .ga-btns button:hover { border-color: var(--gn-acc); } .ga-btns button.on { background: var(--gn-acc); border-color: var(--gn-acc); color: #111; font-weight: 800; }
@@ -211,6 +219,6 @@
 .ga-lv { border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; font-size: 10.5px; }
 .ga-more { display: grid; gap: 8px; } .ga-morebtn { font: inherit; font-size: 12.5px; font-weight: 700; justify-self: start; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--gn-line, var(--line)); background: transparent; color: inherit; cursor: pointer; }
 .ga-care { display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, #f59e0b 50%, transparent); font-size: 13.5px; } .ga-care > b { color: var(--gn-amber); }
-@media (max-width: 600px) { .gn-nav button { font-size: 13px; padding: 9px 2px; } .ga-btns { grid-template-columns: repeat(3, 1fr); } .ga-area { padding: 12px 10px; } .ga-sel .ga-go { margin-left: 0; width: 100%; } }`;
+@media (max-width: 600px) { .gn-nav button { font-size: 13px; padding: 9px 2px; } .ga-btns { grid-template-columns: repeat(3, 1fr); } .ga-area { padding: 12px 10px; } }`;
   document.head.append(css);
 })();

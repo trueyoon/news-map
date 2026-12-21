@@ -1,5 +1,6 @@
 // 💰 AI 비용 계기판 — 운영자에게만(2026-12-18 사용자 "AI 비용 계기판, 나만 보이게 회원 탭 옆에").
 // admin-link.js 가 운영자일 때만 불러옴(회원에게는 파일 자체를 안 받음). index.html 수정 없음.
+// 부동산 페이지 위쪽에도(2026-12-21 사용자 "부동산 사이트 상단에도") — 두 페이지 모두 같은 숫자(어디서 물었든 다 합침). 쿼카 답이 오면 바로 새로 셈(qk:cost).
 // 사이트가 남긴 비용 기록을 브라우저에서 모아 보여 줌 — 새 표·SQL 없음, Claude 안 부름.
 //   ai_notes(아침 AI 예측) · ai_reviews(틀린 예측 돌아보기) · re_ai_notes(부동산 권역 예측) · re_good_notes(호재뉴스 글)
 //   · re_ai_usage(누를 때마다 부르는 것: 쿼카·상품담기·비교 해석·집 분석·집 비교 — cart_runs·re_item_ai 는 같은 호출이라 안 셈)
@@ -122,6 +123,7 @@
 #aiCost .ac-dl { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
 #aiCost .ac-note { color: var(--muted); font-size: 12px; margin-top: 12px; } #aiCost a { color: var(--accent); }
 `;
+  if (/real-estate/.test(location.pathname)) css.textContent += `#aiCostBtn { background: var(--bg); border-color: var(--line); border-radius: 8px; padding: 6px 10px; font-size: 14px; } #aiCostBtn:hover { border-color: var(--accent); } @media (max-width: 700px) { #aiCostBtn { padding: 4px 9px; font-size: 13px; } }`;   // 부동산 페이지의 다른 단추와 같은 모양
   document.head.append(css);
 
   function level(total, projected) {
@@ -236,6 +238,7 @@
     setInterval(refreshBtn, 30 * 60e3);
   }
   function remove() { btn?.remove(); btn = null; pane?.remove(); pane = null; }
+  addEventListener("qk:cost", () => { if (!btn) return; loadedAt = 0; setTimeout(() => refreshBtn().then(() => { if (pane && !pane.hidden) render(); }), 800); });
   globalThis.AICOST = { place, remove, load, summarize, render: () => render() };
   place();
 })();
