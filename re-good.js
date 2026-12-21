@@ -41,6 +41,16 @@
   const pane = el("section", "pane gn"); pane.id = "pane-good"; pane.setAttribute("role", "tabpanel"); pane.hidden = true;
   anchor.after(pane);
   let active = false;
+  // 안쪽 탭(2026-12-21 사용자 "내가 지정한 지역의 호재를 구 단위로"): 전체 호재(예전 그대로) | 내 지역 호재 | 지역 설정 — 뒤의 둘은 re-good-area.js
+  const VIEWS = [["all", "📣 전체 호재"], ["mine", "📍 내 지역 호재"], ["set", "⚙ 지역 설정"]];
+  const AREA = globalThis.REGOOD_AREA_UI || null;
+  let view = AREA ? store.get("reGoodView", "all") : "all"; if (!VIEWS.some(v => v[0] === view)) view = "all";
+  function setView(v) { if (!AREA || !VIEWS.some(x => x[0] === v)) return; view = v; store.set("reGoodView", v); pane.scrollTop = 0; render(); }
+  function nav() {
+    const n = el("div", "gn-nav"); n.setAttribute("role", "group");
+    for (const [v, lab] of VIEWS) { const k = v === "mine" ? AREA.picked().length : 0, b = el("button", v === view ? "on" : null, k ? `${lab} ${k}` : lab); b.type = "button"; b.dataset.gn = v; b.setAttribute("aria-pressed", String(v === view)); b.addEventListener("click", () => setView(v)); n.append(b); }
+    return n;
+  }
   const prevShow = showTab;
   // eslint-disable-next-line no-global-assign
   showTab = function (name, ...rest) {
@@ -150,6 +160,15 @@
   async function render() {
     if (!active) return;
     const my = ++seq;
+    if (AREA && view === "set") { pane.replaceChildren(nav(), AREA.settings(setView)); return; }
+    if (AREA && view === "mine") {
+      const draw = D => { const top = nav(); pane.replaceChildren(top, AREA.mine({ D, H: { yoyOf, fcOf, goFind, goMap, nameOfKey }, go: setView, redraw: () => { if (active && view === "mine") draw(D); } })); };
+      if (!cache) pane.replaceChildren(nav(), el("p", "gn-note", "불러오는 중…"));
+      let D = null;
+      if (AREA.picked().length) { try { D = await load(); } catch (e) { console.warn("re-good area", e); } }   // 값·AI 예측을 못 받아도 소식은 보여 줌
+      if (my === seq && active) draw(D);
+      return;
+    }
     const top = el("div", "gn-top");
     const per = el("div", "gn-chips");
     per.append(el("span", "gn-per-lab", "📅 이 기간에 나온 소식:"));
@@ -159,9 +178,18 @@
       b.addEventListener("click", () => { days = d; store.set("reGoodDays2", d); render(); }); per.append(b);
     }
     top.append(el("b", null, "📣 호재 뉴스"), per);
-    pane.replaceChildren(top, el("p", "gn-note", "불러오는 중…"));
+    const lead = [];
+    if (AREA) {
+      lead.push(nav());
+      const mb = el("div", "gn-mybar"), ps = AREA.picked();
+      mb.append(el("b", null, ps.length ? "📍 내 지역" : "📍 관심 있는 구의 호재만 볼 수 있어요"));
+      for (const c of ps) { const b = el("button", null, AREA.short(c)); b.type = "button"; b.addEventListener("click", () => setView("mine")); mb.append(b); }
+      const b = el("button", null, ps.length ? "호재 보기 ›" : "지역 고르기 ›"); b.type = "button"; b.addEventListener("click", () => setView(ps.length ? "mine" : "set")); mb.append(b);
+      lead.push(mb);
+    }
+    pane.replaceChildren(...lead, top, el("p", "gn-note", "불러오는 중…"));
     let D;
-    try { D = await load(); } catch (e) { if (my === seq) pane.replaceChildren(top, el("p", "gn-note", `불러오지 못했어요: ${e.message || e}`)); return; }
+    try { D = await load(); } catch (e) { if (my === seq) pane.replaceChildren(...lead, top, el("p", "gn-note", `불러오지 못했어요: ${e.message || e}`)); return; }
     if (my !== seq) return;
     const groups = C.regions(D.nd, { days });
     const today = kstDay(Date.now()), yday = kstDay(Date.now() - DAY);
@@ -224,7 +252,7 @@
     if (!local.length && !W.length) grid.append(el("p", "gn-note", "아직 모인 호재 소식이 없어요."));
     const detail = el("div", "gn-detail"); detail.id = "gnDetail"; detail.hidden = true;
     const help = el("p", "gn-help", `📅 위 버튼은 ${days === 1 ? "오늘" : `지난 ${days}일(오늘 포함)`} 동안 나온 호재 소식을 모아 보는 기간이에요 — 앞으로의 기간이 아니에요. 앞날에 대한 숫자는 카드의 "앞으로 3개월 상승 확률"(권역 AI 예측)뿐이고, 이 숫자는 버튼과 상관없이 같아요.`);
-    pane.replaceChildren(top, help, grid, detail,
+    pane.replaceChildren(...lead, top, help, grid, detail,
       el("p", "gn-note", "정렬: 3개월 상승 확률 높은 순 — 그 지역이 속한 권역(서울 5·경기 5)의 AI 예측(매주 월요일, 아파트 값 기준). 같은 권역이면 같은 확률이라, 같을 땐 새 호재가 많은 곳이 먼저. 확률이 없는 카드(나라 전체 등)는 맨 뒤."),
       el("p", "gn-note", `오늘 소식은 바로(1분마다 모이는 뉴스에서, 10분마다 새로) · 어제까지는 매일 새벽 정리분. 새 소식일수록 무겁게 셈(오늘 3 · 어제 2.5 · 3일 안 2 · 7일 안 1.5).`),
       el("p", "gn-note", `호재 = ${days === 1 ? "오늘" : `최근 ${days}일(오늘 포함)`} 그 지역 부동산 소식 중 교통·개발·재건축·공급 주제이면서 제목에 좋은 쪽 움직임 낱말(착공·개통·연장·선정·승인·지정·협약 등)이 있고 사고·지연·무산·급랭·점검 같은 말이 없는 것. 세계 소식은 산업 기사 수(최근 7일)와 그 산업 단지·기업이 있는 곳(알려진 위치 목록). 1년 아파트값 = 시·구 ㎡당 중간값의 최근 3달 vs 1년 전.`
@@ -300,10 +328,10 @@
     showDetail(el("b", null, `${w.icon} 세계가 주목: ${w.label} → ${w.where}`), body);
   }
 
-  globalThis.REGOOD = { render, load };
+  globalThis.REGOOD = { render, load, setView };
   // 탭이 열려 있으면 10분마다 오늘 소식을 다시(읽는 중이면 — 자세히 칸이 열렸거나 아래로 내렸으면 — 건너뜀)
   setInterval(() => {
-    if (!active || document.hidden) return;
+    if (!active || document.hidden || view !== "all") return;
     if (!document.getElementById("gnDetail")?.hidden || pane.scrollTop > 60) return;
     render();
   }, LIVE_MS);

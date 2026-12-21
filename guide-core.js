@@ -73,7 +73,9 @@
     { id: "r-finder", name: "내 집 찾기", where: `${R} [내 집 찾기] 탭의 '집 찾기'`, say: "내 예산으로 살 수 있는 집, 대출 계산, 월 상환액", go: { tab: "finder", finder: "find", sel: "[data-tab=finder]" } },
     { id: "r-findcmp", name: "매물 비교(내 돈 계산)", where: `${R} [내 집 찾기] 탭의 '매물 비교'`, say: "필요한 내 돈까지 비교", go: { tab: "finder", finder: "compare", sel: "[data-tab=finder]" } },
     { id: "r-homecmp", name: "집 비교", where: `${R} [집 비교] 탭`, say: "두 아파트 비교, 안양 집과 용인 집", go: { tab: "homecmp", sel: "[data-tab=homecmp]" } },
-    { id: "r-good", name: "호재뉴스", where: `${R} [호재뉴스] 탭`, say: "개발 호재, GTX, 재건축 호재 지역", go: { tab: "good", sel: "[data-tab=good]" } },
+    { id: "r-good", name: "전체 호재뉴스", where: `${R} [호재뉴스] 탭 → [📣 전체 호재]`, say: "개발 호재, GTX, 재건축 호재 지역, 지금 뜨는 곳", go: { tab: "good", gn: "all", sel: "#pane-good .gn-grid" } },
+    { id: "r-goodmine", name: "내 지역 호재", where: `${R} [호재뉴스] 탭 → [📍 내 지역 호재]`, say: "내가 고른 구·시의 호재 소식만, 교통·개발·재건축·생활 편의", go: { tab: "good", gn: "mine", sel: "#pane-good .ga-mine" } },
+    { id: "r-goodset", name: "호재 지역 설정", where: `${R} [호재뉴스] 탭 → [⚙ 지역 설정]`, say: "호재를 볼 지역(구 단위) 고르기·바꾸기, 최대 5곳", go: { tab: "good", gn: "set", sel: "#pane-good .ga-set" } },
     // ── 부동산: 순위 ──
     { id: "r-rank", name: "거래 많은 단지 순위", where: `${R} [순위] 탭`, say: "인기 아파트, 단지 순위", go: { tab: "rank", rank: { view: "place", cat: "trades" }, sel: "[data-tab=rank]" } },
     { id: "r-rankdear", name: "비싼 단지 순위", where: `${R} [순위] 탭 '비싼 (평당)'`, say: "가장 비싼 아파트, 왜 비싼지", go: { tab: "rank", rank: { view: "place", cat: "dear" }, sel: "[data-tab=rank]" } },
