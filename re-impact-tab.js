@@ -184,8 +184,8 @@
     out.push(el("h3", "re-h", `🔮 AI 권역 예측 · 3개월 뒤 (${String(ai.note.day).slice(5).replace("-", "/")} 월요일)`));
     const box = el("div", "re-ai");
     if (n.headline) box.append(el("div", "re-ai-h", n.headline));
-    box.append(el("p", "re-imp-note", "읽는 법: 확률 58% = 같은 판단을 100번 하면 58번쯤 맞는다는 뜻(가격이 58% 오른다는 뜻 아님). 기준은 권역 아파트 ㎡당 중간값(그달 팔린 단지에 따라 흔들림)의 최근 3달 평균 → 다음 3달 평균. "
-      + "확률은 과거 3년 통계에서 출발해 뉴스·금리·미분양으로 ±8 안에서만 고쳐요. 투자 권유가 아니에요."));
+    box.append(el("p", "re-imp-note", "읽는 법: 확률 58% = 같은 판단을 100번 하면 58번쯤 맞는다는 뜻(가격이 58% 오른다는 뜻 아님). 같은 단지·같은 크기 아파트끼리 견준 값이 최근 3달보다 다음 3달에 더 높을지를 봐요. "
+      + "방향과 확률은 AI 의 감이 아니라 계산식이 정해요: 최근 3달 흐름이 다음 3달에도 이어진 때가 많았거든요(2024년 5월부터 권역 기록 280번 중 239번). 다만 대체로 오르던 때의 기록이라 분위기가 바뀌면 덜 맞아요. 투자 권유가 아니에요."));
     box.append(el("div", "re-ai-score", all && all.n ? `📏 지금까지 채점 ${all.n}건 · 맞힌 비율 ${all.hit_pct}% · AI 평균 확률 ${all.avg_prob}% (동전 던지기 50%와 비교)`
       : `📏 아직 채점 전 — 목표 3달의 신고가 다 모이면(약 5달 뒤) 맞았는지 자동으로 채점해요.`));
     if (n.watch?.length) { const ul = el("ul", "re-heads"); for (const w of n.watch) ul.append(el("li", null, `👀 ${w.text}`)); box.append(ul); }
@@ -194,12 +194,12 @@
     return out;
   }
   function fcBlock(f, sc) {
-    const box = el("div", "re-fc"), up = f.call === "up";
-    box.append(el("div", `re-fc-l ${up ? "up" : "down"}`, `🔮 3개월 뒤 ${up ? "▲ 상승" : "▼ 하락"} 확률 ${f.prob}%${f.exp_move != null ? ` · 예상 ${f.exp_move > 0 ? "+" : "−"}${Math.abs(f.exp_move)}%` : ""}`));
+    const box = el("div", "re-fc"), up = f.call === "up", hold = f.prob < 55;
+    box.append(el("div", `re-fc-l ${hold ? "" : up ? "up" : "down"}`, hold ? "🔮 3개월 뒤 🤷 모르겠음" : `🔮 3개월 뒤 ${up ? "▲ 상승" : "▼ 하락"} 확률 ${f.prob}%${f.exp_move != null ? ` · 예상 ${f.exp_move > 0 ? "+" : "−"}${Math.abs(f.exp_move)}%` : ""}`));
     if (f.reason) box.append(el("div", "re-fc-r", f.reason));
     if (f.flip) box.append(el("div", "re-fc-f", `틀리면: ${f.flip}`));
     const b = f.basis || {};
-    if (b.n) box.append(el("div", "re-fc-b", `📊 과거 3년(권역 10곳): ${b.label || "전체 기간"} ${b.n}번 중 ${b.up}번 상승(${b.up_pct}%) → 출발 ${f.anchor}%${b.median_pct != null ? ` · 중간값 ${b.median_pct > 0 ? "+" : ""}${b.median_pct}%` : ""}`));
+    if (b.n) box.append(el("div", "re-fc-b", `📊 ${b.chg != null ? `같은 집 ${b.homes}곳을 견주니 최근 3달 ${b.chg > 0 ? "+" : ""}${b.chg}%. ` : ""}과거(권역 10곳): ${b.label || "전체 기간"} ${b.n}번 중 ${b.up}번 상승(${b.up_pct}%)${b.chg != null ? "" : ` → 출발 ${f.anchor}%`}${b.median_pct != null ? ` · 중간값 ${b.median_pct > 0 ? "+" : ""}${b.median_pct}%` : ""}`));
     if (f.target_months?.length) box.append(el("small", "re-imp-note", `기준 ${ym(f.base_months?.[0])}~${ym(f.base_months?.at(-1))} → 목표 ${ym(f.target_months[0])}~${ym(f.target_months.at(-1))}${sc && sc.n ? ` · 이 권역 성적 ${sc.hits}/${sc.n}` : ""}`));
     return box;
   }

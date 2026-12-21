@@ -15,7 +15,7 @@
   const COIN = new Set(["BTCKRW"]);
   const WD = ["일", "월", "화", "수", "목", "금", "토"];
   // 지난 시험 성적(서버 overnight.js 를 최근 60거래일로 다시 채점한 것, 2026-12-17) — 1주·1달은 방향을 내지 않음
-  const TESTED = { "1d": "64%", "3d": "64%", "1w": "방향 안 말함", "1m": "방향 안 말함" };
+  const TESTED = { "1d": "말한 것 중 71% (해외·원자재 75%, 국내 66%)", "3d": "아주 뚜렷할 때만 — 73%", "1w": "해외·원자재가 아주 크게 움직인 날만 — 74%", "1m": "방향 안 말함(어떤 방법도 동전)" };   // 2025-07~2026-12, 안 본 날로 시험(overnight.js)
   const HNAME = { "1d": "다음 거래일", "3d": "3거래일 뒤", "1w": "1주 뒤", "1m": "1달 뒤" };
   const ZONE = { seoul_cbd: "서울 도심권", seoul_ne: "서울 동북권", seoul_nw: "서울 서북권", seoul_sw: "서울 서남권", seoul_se: "서울 동남권", gg_south: "경기 남부(경부축)", gg_west: "경기 서부", gg_north: "경기 북부", gg_east: "경기 동부", gg_outer: "경기 남부 외곽" };
   const EVENT = { FOMC: "미 연준 금리 결정(FOMC)", ECB: "유럽중앙은행 금리 결정", BOJ: "일본은행 금리 결정", EIA: "미 원유 재고 발표(EIA)", KCS: "관세청 10일 수출 발표" };
@@ -43,18 +43,21 @@
         if (!n) throw new Error("예측 기록을 읽지 못했어요");
         if (n.empty) { got = { empty: true }; gotAt = Date.now(); return; }
         const codes = [...new Set((n.note?.forecasts || []).map(f => f.pid).filter(p => p.startsWith("etf:")).map(p => p.slice(4)))];
-        const [r, e, z] = await Promise.all([
+        const wq = await db.from("ai_notes").select("day,raw").eq("slot", "wide").order("day", { ascending: false }).limit(1).then(x => x.data?.[0] || null, () => null);   // ETF 전체(없으면 빈칸)
+        const wide = wq && Date.parse(n.day) - Date.parse(wq.day) < 6 * DAY ? wq.raw : null, wcodes = (wide?.items || []).filter(x => x.pid.startsWith("etf:")).map(x => x.code).filter(c => !codes.includes(c));
+        const [r, e, z, , , w1, w2] = await Promise.all([
           db.from("ai_forecasts").select("pid,horizon,base_value,base_date,steps,band").eq("day", n.day).eq("slot", n.slot).limit(300),
           codes.length ? db.from("etf_daily").select("code,d,close").in("code", codes).gte("d", kstDay(Date.now() - 95 * DAY)).order("d").limit(1000) : { data: [] },
           db.from("re_forecasts").select("day,zone,call,prob,target_months").gte("day", kstDay(Date.now() - 21 * DAY)).order("day", { ascending: false }).limit(20),
           AIVERDICT.fetch().catch(() => null),
           globalThis.LIVEQ?.load?.(),
+          ...[0, 1].map(k => (wcodes.length ? db.from("etf_daily").select("code,d,close").in("code", wcodes).gte("d", kstDay(Date.now() - 15 * DAY)).order("d").order("code").range(k * 1000, k * 1000 + 999) : { data: [] })),
         ]);
         if (r.error) throw r.error;
         for (let i = 0; i < 40 && !(typeof market !== "undefined" && market?.daily); i++) await new Promise(ok => setTimeout(ok, 250));   // 시세가 아직이면 잠깐 기다림
-        const etf = new Map(); for (const x of e.data || []) (etf.get(x.code) || etf.set(x.code, []).get(x.code)).push({ d: String(x.d).slice(0, 10), v: Number(x.close) });
+        const etf = new Map(); for (const x of [...(e.data || []), ...(w1.data || []), ...(w2.data || [])]) (etf.get(x.code) || etf.set(x.code, []).get(x.code)).push({ d: String(x.d).slice(0, 10), v: Number(x.close) });
         const zs = z.data || [];
-        got = { n, rows: new Map((r.data || []).map(x => [`${x.pid}|${x.horizon}`, x])), etf, zones: zs.filter(x => x.day === zs[0].day) };
+        got = { n, wide, rows: new Map((r.data || []).map(x => [`${x.pid}|${x.horizon}`, x])), etf, zones: zs.filter(x => x.day === zs[0].day) };
         gotAt = Date.now();
       } catch (x) { bad = x; } finally { wait = null; }
     })());
@@ -65,7 +68,7 @@
     const pts = pid.startsWith("etf:") ? [...(got.etf.get(code) || [])]
       : (typeof market !== "undefined" && market?.daily?.get(pid) || []).map(p => ({ d: new Date(p.t).toISOString().slice(0, 10), v: Number(p.v) }));
     const q = globalThis.LIVEQ?.get?.(code);
-    if (q?.price && q._t && LIVEQ.tradeInfo && (pid.startsWith("etf:") || pid === "KOSPI")) {
+    if (q?.price && q._t && LIVEQ.tradeInfo && (pid.startsWith("etf:") || /^KOS/.test(pid))) {
       const ti = LIVEQ.tradeInfo(q._t);
       if (!pts.length || ti.day > pts[pts.length - 1].d) pts.push({ d: ti.day, v: Number(q.price), intra: ti.intra });
     }
@@ -81,19 +84,50 @@
         range: f.range ?? FCR.range({ horizon: f.horizon, band: r.band }), due: AIVERDICT.dueOf({ ...r, horizon: f.horizon, day: got.n.day, coin: p.coin }) };
       if (r.base_date) { p.baseD = String(r.base_date).slice(0, 10); if (r.base_value != null) p.baseV = Number(r.base_value); }
     }
-    for (const p of m.values()) {
-      const pts = pointsOf(p.pid);
-      p.baseD ||= got.n.day;
-      const upto = pts.filter(x => x.d <= p.baseD), last = upto[upto.length - 1];
-      if (p.baseV == null && last) { p.baseV = last.v; if (last.d < p.baseD) p.baseD = last.d; }        // 기준일 공식 값이 아직이면 가장 최근 값에서 시작
-      p.past = upto.slice(-45); p.after = pts.filter(x => x.d > p.baseD);
-      if (p.baseV != null && (!p.past.length || p.past[p.past.length - 1].d < p.baseD)) p.past.push({ d: p.baseD, v: p.baseV });
-      // 결과가 이미 정해진 기간(값이 들어왔거나, 지난 날이거나, 오늘 한국 장이 끝남)은 "앞으로"에서 뺌
-      const now = new Date(Date.now() + 9 * H), today = kstDay(Date.now()), krDone = now.getUTCHours() * 60 + now.getUTCMinutes() >= 930 && (p.pid.startsWith("etf:") || p.pid === "KOSPI" || p.pid === "KTB10Y");
-      for (const f of Object.values(p.f)) { f.real = p.after.find(x => x.d === f.due); f.done = (f.real && !f.real.intra && !p.coin) || f.due < today || (f.due === today && krDone); }
-      p.top = Object.values(p.f).filter(f => !f.hold && !f.done).sort((a, b) => b.prob - a.prob)[0] || null;
-    }
+    for (const p of m.values()) finish(p);
     return [...m.values()].sort((a, b) => (b.top?.prob || 0) - (a.top?.prob || 0));
+  }
+
+  // 기준 값·지난 값·결과 붙이기(아침 AI 예측 상품과 ETF 전체가 같이 씀)
+  function finish(p) {
+    const pts = pointsOf(p.pid);
+    p.baseD ||= got.n.day;
+    const upto = pts.filter(x => x.d <= p.baseD), last = upto[upto.length - 1];
+    if (p.baseV == null && last) { p.baseV = last.v; if (last.d < p.baseD) p.baseD = last.d; }        // 기준일 공식 값이 아직이면 가장 최근 값에서 시작
+    p.past = upto.slice(-45); p.after = pts.filter(x => x.d > p.baseD);
+    if (p.baseV != null && (!p.past.length || p.past[p.past.length - 1].d < p.baseD)) p.past.push({ d: p.baseD, v: p.baseV });
+    // 결과가 이미 정해진 기간(값이 들어왔거나, 지난 날이거나, 오늘 한국 장이 끝남)은 "앞으로"에서 뺌
+    const now = new Date(Date.now() + 9 * H), today = kstDay(Date.now()), krDone = now.getUTCHours() * 60 + now.getUTCMinutes() >= 930 && (p.pid.startsWith("etf:") || /^KOS/.test(p.pid) || p.pid === "KTB10Y");
+    for (const f of Object.values(p.f)) { f.real = p.after.find(x => x.d === f.due); f.done = (f.real && !f.real.intra && !p.coin) || f.due < today || (f.due === today && krDone); }
+    p.top = Object.values(p.f).filter(f => !f.hold && !f.done).sort((a, b) => b.prob - a.prob)[0] || null;
+    return p;
+  }
+  // 🔭 ETF 전체·지수 3개(2026-12-21 사용자 "ETF 61개와 지수 전체로 넓혀줘") — 서버 fc-wide 가 화~토 07:10 에 계산(같은 계산식, Claude 안 부름). 아침 AI 예측에 있는 상품은 그쪽을 씀
+  function wideProducts(have) {
+    const w = got.wide; if (!w?.items) return [];
+    const S = { "1d": 1, "3d": 3, "1w": 5, "1m": 21 };
+    return w.items.filter(x => !have.has(x.pid)).map(x => {
+      const p = { pid: x.pid, name: x.name, unit: "%", wide: true, themes: x.themes, f: {}, baseD: w.kr, day: w.day };
+      for (const h of HZS) {
+        const f = x.f?.[h] || {}, hold = !f.c;
+        p.f[h] = { pid: x.pid, horizon: h, call: f.c || "up", prob: hold ? 50 : f.p, hold, steps: S[h], range: x.u * Math.sqrt(S[h]) * FCR.K[h], due: AIVERDICT.dueOf({ base_date: w.kr, steps: S[h], horizon: h, day: w.day }),
+          proof: f.pr ? { hit: f.pr[0], n: f.pr[1] } : null, past: f.past, reason: whyWide(w, x, h, f) };
+      }
+      return finish(p);
+    });
+  }
+  const pc = (v, d = 2) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(d)}%`;
+  function whyWide(w, x, h, f) {
+    if (f.c) {
+      const g = w.world || {}, t = x.tw, seen = [t && (t.chg != null ? `${t.name} ${pc(t.chg)}` : `${t.name} 값이 평소보다 ${Math.abs(t.ahead).toFixed(1)}% ${t.ahead > 0 ? "앞서 있음" : "뒤처져 있음"}`), g.sp500 != null && `S&P500 ${pc(g.sp500)}`, g.semi != null && `미국 반도체 ${pc(g.semi)}`, g.usdkrw != null && `원/달러 ${pc(g.usdkrw)}`].filter(Boolean);
+      return `밤사이 ${seen.join(" · ")}. 지난 약 6년에서 이런 밤 뒤에는 이 상품이 ${f.c === "up" ? "오른" : "내린"} 때가 더 많았어요.`;
+    }
+    if (x.why === "weak") return "시험해 보니 이 방법이 잘 안 맞던 상품이라 방향은 말하지 않아요.";
+    if (x.why === "short") return "상장한 지 얼마 안 돼서 배울 기록이 모자라요. 움직일 범위만 보여 줘요.";
+    if (x.stale) return "최근 종가가 아직 안 들어와서 방향을 계산하지 못했어요.";
+    if (h === "1m") return "한 달 뒤 방향은 여러 방법으로 시험해도 동전 던지기와 같았어요.";
+    if (w.fresh === false) return "한국 장 뒤에 새로 끝난 미국 장이 없어서 방향을 말할 근거가 없어요.";
+    return h === "1d" ? "밤사이 소식이 오를 쪽과 내릴 쪽으로 엇비슷해요." : "이 기간은 밤사이 움직임이 아주 클 때만 방향을 말해요. 지금은 그만큼 뚜렷하지 않아요.";
   }
 
   // 상품담기에서 받은 예측(아직 결과 전, 사이트 상품과 겹치는 시세는 빼고) — 목록 두 개에 같이 나옴
@@ -115,8 +149,10 @@
     }
     return [...m.values()];
   }
-  const KINDS = [["all", "전체"], ["stock", "📈 주식·ETF"], ["fx", "💱 환율·금리"], ["raw", "🛢 원자재·코인"], ["re", "🏠 집값"]];
-  const kindOf = p => (p.pid.startsWith("etf:") || p.pid === "KOSPI" || ["stock", "etf"].includes(p.kind) || /^KOS/.test(p.code || "") ? "stock" : /USD|JPY|CNY|EUR|UST|KTB|JGB|TIPS|DXY/.test(p.code || p.pid) ? "fx" : "raw");
+  const KINDS = [["all", "전체"], ["main", "🤖 AI 분석 있는 것"], ["kr", "🏢 국내 주식"], ["world", "🌏 해외 주식"], ["fx", "💱 환율·금리"], ["raw", "🛢 원자재·코인"], ["re", "🏠 집값"]];
+  const kindOf = p => { const t = `${p.code || ""} ${p.pid} ${p.name}`;
+    return /USD|JPY|CNY|EUR|UST|KTB|JGB|TIPS|DXY|국채|국고채|달러선물|엔선물|환율|금리/.test(t) ? "fx" : /BTC|ETH|XAUT|WTI|BRENT|HENRYHUB|GOLD|금현물|금선물|은선물|구리|원유|농산물|천연가스/.test(t) ? "raw"
+      : /미국|나스닥|S&P|글로벌|차이나|일본|니케이|인도|베트남|멕시코|라틴|유로|대만|테슬라|엔비디아/.test(t) ? "world" : "kr"; };
 
   // ── 그래프: 지난 값(선) → 기준 → 앞으로 80% 범위(부채꼴) + 예측 뒤 실제 값(점선 없이 굵은 선) ──
   function chart(p, W) {
@@ -206,11 +242,13 @@
     d.append(el("summary", null, "🧪 이 예측 모델은 어떻게 정하고, 얼마나 맞나요?"));
     const ul = d.appendChild(el("ul"));
     for (const t of ["방향과 확률은 AI 의 감이 아니라 계산식이 정해요. 한국 장이 끝난 뒤 밤사이 열린 미국 시장(S&P500·반도체·미국 10년 금리)과 원/달러가 얼마나 움직였는지를 보고, 지난 약 6년의 비슷한 날에 다음 날 올랐는지 내렸는지를 매일 새로 배워요.",
-      "뚜렷하지 않으면 억지로 맞히지 않고 \"모르겠음\"이라고 해요. 1주·1달 뒤 방향은 시험해 보니 동전 던지기와 같아서 말하지 않고, 움직일 범위만 보여 줘요.",
+      "12월 21일부터는 미국에 상장된 '거의 같은 상품'도 함께 봐요(금 ETF ↔ 미국의 금 ETF, 코스피 ↔ 뉴욕의 한국 ETF처럼 29쌍). 그래서 원유·금·은·해외 주식 상품이 많이 좋아졌어요.",
+      "뚜렷하지 않으면 억지로 맞히지 않고 \"모르겠음\"이라고 해요. 3일·1주 뒤는 밤사이 움직임이 아주 클 때만 말하고, 한 달 뒤는 어떤 방법으로 시험해도 동전 던지기라 범위만 보여 줘요.",
+      "집값(3개월)은 같은 단지·같은 크기끼리 견준 최근 3달 흐름으로 계산해요. 집값은 천천히 움직여서 흐름이 이어진 때가 많았어요(2024년 5월부터 280번 중 239번). 다만 대체로 오르던 때의 기록이라 분위기가 바뀌면 덜 맞아요.",
       "\"80% 범위\"는 평소 하루 움직임으로 계산한 폭이에요. 10번 중 8번은 이 안에서 끝난다는 뜻이고, 2번은 벗어나요.",
       "AI(Claude)는 계산 결과를 바꾸지 못하고 이유만 풀어 써요."]) ul.append(el("li", null, t));
     const ai = (AIVERDICT.rows() || []).filter(r => r.src === "ai"), t = el("table", "fu-tb"), tr = (tag, ...xs) => { const r = t.appendChild(el("tr")); for (const x of xs) r.append(el(tag, null, x)); };
-    tr("th", "언제까지", "지난 시험(최근 60일)", "실제 성적(12/17부터)", "80% 범위 안");
+    tr("th", "언제까지", "지난 시험(1년 반, 안 본 날로)", "실제 성적(12/17부터)", "80% 범위 안");
     for (const h of HZS) {
       const xs = ai.filter(r => r.horizon === h), g = xs.filter(r => r.outcome === 0 || r.outcome === 1), k = g.filter(r => r.outcome === 1).length, i = xs.filter(r => r.inR != null), ik = i.filter(r => r.inR).length;
       tr("td", HNAME[h], TESTED[h], g.length ? `${g.length}번 중 ${k}번 맞음 (${Math.round(k / g.length * 100)}%)` : h === "1w" || h === "1m" ? "–" : "채점 전", i.length ? `${i.length}번 중 ${ik}번` : "채점 전");
@@ -270,7 +308,13 @@
     s.append(el("b", null, val(x.v, p.unit))); if (x.m != null) s.append(" ", el("span", cls(x.m), moveTxt(x.m, p.unit)));
     s.append(el("small", null, ` ${md(x.d)}${x.intra ? " 장중" : ""}`)); return s;
   }
-  const chartBtn = p => (p.cart ? el("small", "fu-muted", `🛒 상품담기에서 ${mdw(p.made)}에 분석한 것`) : btn("fl-go", "📈 그래프로 보기", () => goChart(p.pid)));
+  const picked = new Set();                                 // 그래프로 보려고 고른 ETF(값을 그때 받음)
+  async function wideChart(pid) {
+    const code = pid.slice(4);
+    if (pid.startsWith("etf:")) { const r = await db.from("etf_daily").select("d,close").eq("code", code).gte("d", kstDay(Date.now() - 95 * DAY)).order("d").limit(100); if (r.data?.length) got.etf.set(code, r.data.map(x => ({ d: String(x.d).slice(0, 10), v: Number(x.close) }))); }
+    picked.add(pid); goChart(pid);
+  }
+  const chartBtn = p => (p.wide && !picked.has(p.pid) ? btn("fl-go", "📈 그래프로 보기", () => wideChart(p.pid)) : p.cart ? el("small", "fu-muted", `🛒 상품담기에서 ${mdw(p.made)}에 분석한 것`) : btn("fl-go", "📈 그래프로 보기", () => goChart(p.pid)));
   function goChart(pid) {
     mode = "chart"; store.set("fuView", mode); draw();
     const c = [...host.querySelectorAll(".fu-card")].find(x => x.dataset.pid === pid); if (!c) return;
@@ -291,43 +335,66 @@
     else c.append(el("small", null, f.done ? "결과 대기" : FCR.rangeTxt(f.range, p.unit) || ""));
     return c;
   }
+  // 종류 단추 + 이름 찾기(상품 목록·기간별 목록이 같이 씀)
+  let find = "";
+  const flat = t => String(t).toLowerCase().replace(/\s/g, "");
+  const inKind = p => (kind === "all" || (kind === "main" ? !p.wide && !p.cart : kindOf(p) === kind)) && (!find || flat(p.name).includes(flat(find)));
+  function findBox() {
+    const i = el("input", "fl-find"); i.type = "search"; i.placeholder = "🔎 상품 이름 찾기 (예: 반도체, 금, 일본)"; i.value = find; i.setAttribute("aria-label", "상품 이름 찾기");
+    let t; const go = () => { if (i.value.trim() === find) return; find = i.value.trim(); draw(); const n = host.querySelector(".fl-find"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
+    i.oninput = e => { clearTimeout(t); if (!e.isComposing) t = setTimeout(go, 350); }; i.addEventListener("compositionend", () => { clearTimeout(t); t = setTimeout(go, 350); }); i.onchange = go;
+    return i;
+  }
+  // 긴 목록은 앞 n개만 보이고 나머지는 접음
+  function fold(key, title, n, xs, make) {
+    const first = xs.slice(0, n), rest = xs.slice(n), r = [];
+    if (first.length) r.push(make(first));
+    if (rest.length) { const d = el("details", "fl-fold"); d.open = !!find || open.has(key); d.append(el("summary", null, n ? `${title} 중 ${rest.length}개 더 보기` : title)); const fill = () => { if (d.open && d.children.length === 1) d.append(make(rest)); }; fill(); d.ontoggle = () => { if (d.open) open.add(key); else open.delete(key); fill(); }; r.push(d); }
+    return r;
+  }
+  function listRow(p) {
+    const d = el("details", `fl-row ${p.top?.call || "hold"}`), s = el("summary"), k = `l|${p.pid}`; d.open = open.has(k); d.ontoggle = () => { if (d.open) open.add(k); else open.delete(k); };
+    const nm = el("span", "fl-nm"); nm.append(el("b", null, `${p.cart ? "🛒 " : ""}${p.name}`), nowEl(p));
+    s.append(nm, ...HZS.map(h => mini(p, h)), verdict(p)); d.append(s);
+    const b = el("div", "fl-body"), nt = noteOf(p); if (nt) b.append(el("p", null, `🤖 ${nt}`));
+    for (const h of HZS) { const f = p.f[h]; if (!f?.reason) continue; const r = b.appendChild(el("div", "fu-re")); r.append(el("b", null, `${HNAME[h]} · ${f.hold ? "모르겠음" : dirTxt(f)}`), el("div", null, f.reason)); if (f.past) r.append(el("small", "fu-muted", `📊 ${pastTxt(f.past, p.unit)}.`)); }
+    if (p.wide) b.append(el("small", "fu-muted", "🧮 이 상품은 계산식만으로 본 거예요(AI 글 없음)."));
+    b.append(chartBtn(p)); d.append(b); return d;
+  }
   function listView(ps) {
     const out = [], bar = el("div", "fl-kinds");
     for (const [k, t] of KINDS) { const b = btn(k === kind ? "on" : "", t, () => { kind = k; draw(); }); b.setAttribute("aria-pressed", String(k === kind)); bar.append(b); }
-    out.push(bar);
-    const xs = kind === "re" ? [] : ps.filter(p => kind === "all" || kindOf(p) === kind);
-    if (xs.length) {
-      const box = el("div", "fl-list"), hd = el("div", "fl-hd"); hd.append(el("span", null, "상품 (누르면 이유)"), ...HZS.map(h => el("span", null, HNAME[h]))); box.append(hd);
-      for (const p of xs) {
-        const d = el("details", `fl-row ${p.top?.call || "hold"}`), s = el("summary"), k = `l|${p.pid}`; d.open = open.has(k); d.ontoggle = () => { if (d.open) open.add(k); else open.delete(k); };
-        const nm = el("span", "fl-nm"); nm.append(el("b", null, `${p.cart ? "🛒 " : ""}${p.name}`), nowEl(p));
-        s.append(nm, ...HZS.map(h => mini(p, h)), verdict(p)); d.append(s);
-        const b = el("div", "fl-body"), nt = noteOf(p); if (nt) b.append(el("p", null, `🤖 ${nt}`));
-        for (const h of HZS) { const f = p.f[h]; if (!f?.reason) continue; const r = b.appendChild(el("div", "fu-re")); r.append(el("b", null, `${HNAME[h]} · ${f.hold ? "모르겠음" : dirTxt(f)}`), el("div", null, f.reason)); if (f.past) r.append(el("small", "fu-muted", `📊 ${pastTxt(f.past, p.unit)}.`)); }
-        b.append(chartBtn(p)); d.append(b); box.append(d);
-      }
-      out.push(box);
-    }
+    out.push(bar); if (kind !== "re") out.push(findBox());
+    const xs = kind === "re" ? [] : ps.filter(inKind), dir = xs.filter(p => p.top), fin = xs.filter(p => !p.top && Object.values(p.f).some(f => f.done && !f.hold)), unk = xs.filter(p => !p.top && !fin.includes(p));
+    const hdRow = () => { const hd = el("div", "fl-hd"); hd.append(el("span", null, "상품 (누르면 이유)"), ...HZS.map(h => el("span", null, HNAME[h]))); return hd; };
+    const boxOf = xs => { const box = el("div", "fl-list"); box.append(hdRow()); for (const p of xs) box.append(listRow(p)); return box; };
+    if (dir.length) out.push(boxOf(dir));
+    if (fin.length) out.push(...fold("listFin", `✅ 예측한 결과가 나온 상품 ${fin.length}개`, 0, fin, boxOf));
+    if (unk.length) out.push(...fold("listUnk", `🤷 지금은 방향을 모르겠는 상품 ${unk.length}개`, dir.length || fin.length ? 0 : 15, unk, boxOf));
+    if (!xs.length && kind !== "re") out.push(el("p", "fu-muted", find ? `'${find}' 이름이 들어간 상품이 없어요.` : "이 종류의 상품이 없어요."));
     if (kind === "all" || kind === "re") { const r = reBox(); if (r) out.push(r); }
     out.push(el("p", "fu-legend", "▲▼ 와 % = 그 방향으로 끝날 확률. '모름' = 방향을 말할 근거가 약함. ± = 10번 중 8번은 그 안에서 움직인다는 폭이에요."));
     return out;
   }
   function timeView(ps) {
     const out = [], seg = el("div", "fl-times"); seg.setAttribute("role", "tablist");
-    const xs = ps.filter(p => p.f[hz]), dueMost = h => { const c = new Map(); for (const p of ps) { const d = p.f[h]?.due; if (d) c.set(d, (c.get(d) || 0) + 1); } return [...c].sort((a, b) => b[1] - a[1])[0]?.[0]; };
+    if (kind === "re") kind = "all";
+    const xs = ps.filter(p => p.f[hz] && inKind(p)), dueMost = h => { const c = new Map(); for (const p of ps) { const d = p.f[h]?.due; if (d) c.set(d, (c.get(d) || 0) + 1); } return [...c].sort((a, b) => b[1] - a[1])[0]?.[0]; };
     for (const [h, t] of TIMES) { const d = dueMost(h), b = btn(h === hz ? "on" : "", null, () => { hz = h; store.set("fuHz", h); draw(); }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(h === hz)); b.append(el("b", null, t), el("small", null, d ? `${mdw(d)}쯤` : "")); seg.append(b); }
     out.push(seg);
+    const bar = el("div", "fl-kinds"); for (const [k, t] of KINDS) if (k !== "re") { const b = btn(k === kind ? "on" : "", t, () => { kind = k; draw(); }); b.setAttribute("aria-pressed", String(k === kind)); bar.append(b); }
+    out.push(bar, findBox());
     const today = kstDay(Date.now()), end = dueMost(hz) || today, ev = [];
     if (globalThis.RF?.eventsOn) for (let i = 0; i < 40; i++) { const d = kstDay(Date.now() + i * DAY); if (d > end) break; for (const e of RF.eventsOn(d)) if (e.n !== "EIA" || hz !== "1m") ev.push(`${md(d)} ${EVENT[e.n] || e.n}`); }
     const live = xs.filter(p => !p.f[hz].done), dir = live.filter(p => !p.f[hz].hold).sort((a, b) => b.f[hz].prob - a.f[hz].prob), unk = live.filter(p => p.f[hz].hold).sort((a, b) => Math.abs((b.f[hz].past?.lean ?? 50) - 50) - Math.abs((a.f[hz].past?.lean ?? 50) - 50)), fin = xs.filter(p => p.f[hz].done);
     const sum = el("div", "fl-sum"), up = dir.filter(p => p.f[hz].call === "up").length;
     sum.append(el("b", null, dir.length ? `방향이 보이는 상품 ${dir.length}개 (상승 ${up} · 하락 ${dir.length - up}), 모르겠음 ${unk.length}개` : live.length ? `방향을 말할 수 있는 상품이 없어요 (${unk.length}개 모두 모르겠음)` : "이 기간의 결과가 이미 나왔어요"));
-    if (hz === "1w" || hz === "1m") sum.append(el("small", "fu-muted", `${hz === "1w" ? "1주일" : "한 달"} 뒤 방향은 지난 기록으로 시험해 보니 동전 던지기와 같아서 억지로 말하지 않아요. 대신 움직일 범위, AI 가 본 올리는 쪽·내리는 쪽 이유, 비슷했던 때의 기록을 보여 줘요.`));
+    if (hz === "1w" || hz === "1m") sum.append(el("small", "fu-muted", `${hz === "1w" ? "1주일 뒤 방향은 해외·원자재 상품이 밤사이 아주 크게 움직인 날만 말해요(그런 날만 시험에서 맞았어요). 나머지는" : "한 달 뒤 방향은 여러 방법으로 시험해도 동전 던지기와 같아서 억지로 말하지 않아요. 대신"} 움직일 범위, AI 가 본 올리는 쪽·내리는 쪽 이유, 비슷했던 때의 기록을 보여 줘요.`));
     if (ev.length) sum.append(el("small", null, `🗓 그 사이 큰 일정: ${ev.join(" · ")}`));
     out.push(sum);
     for (const [g, t, sub] of [[dir, "🎯 방향이 보이는 상품", "확률이 높은 순"], [unk, "🤷 방향은 모르겠음", "비슷한 때 한쪽으로 더 기운 기록이 있는 순"], [fin, "✅ 결과가 나온 것", "오늘 장이 끝났어요"]]) {
       if (!g.length) continue;
-      const box = el("div", "fl-tl"); for (const p of g) box.append(timeRow(p)); out.push(secH(t, sub), box);
+      out.push(secH(t, sub), ...fold(`t${t}`, "이 묶음", g === dir ? 30 : 6, g, xs => { const box = el("div", "fl-tl"); for (const p of xs) box.append(timeRow(p)); return box; }));
     }
     out.push(el("p", "fu-legend", "집값은 3개월 단위로만 예측해서 [상품 목록]의 🏠 집값에 있어요."));
     return out;
@@ -343,7 +410,7 @@
       const b = el("div", "fl-bar"), i = el("i", "base"); i.style.left = at(p.baseV); b.append(i); if (p.after.length) { const n = el("i", "now"); n.style.left = at(x.v); n.title = "지금 값"; b.append(n); }
       w.append(el("span", null, val(lo, p.unit)), b, el("span", null, val(hi, p.unit))); a.append(w, el("small", "fu-muted", `${mdw(f.due)}에 10번 중 8번은 이 사이 (${FCR.rangeTxt(f.range, p.unit)})`));
     }
-    if (f.reason) { const r = el("div", "fl-ai"); r.append(el("b", null, "🤖 AI 분석"), el("p", null, f.reason)); if (f.flip) r.append(el("p", "fu-muted", `${f.hold ? "👀 이걸 보세요" : "↩ 이러면 틀려요"}: ${f.flip}`)); a.append(r); }
+    if (f.reason) { const r = el("div", "fl-ai"); r.append(el("b", null, p.wide ? "🧮 계산 근거" : "🤖 AI 분석"), el("p", null, f.reason)); if (f.flip) r.append(el("p", "fu-muted", `${f.hold ? "👀 이걸 보세요" : "↩ 이러면 틀려요"}: ${f.flip}`)); a.append(r); }
     if (f.past) { const r = el("p", "fl-past"); r.append("📊 ", el("b", null, leanTxt(f.past)), ` — ${pastTxt(f.past, p.unit)}`); a.append(r); }
     if (!f.hold && f.proof?.hit) a.append(el("small", "fu-muted", `🧪 지난 시험: 이만큼 뚜렷했던 ${Number(f.proof.n).toLocaleString()}번 중 ${f.proof.hit}%가 맞았어요${f.proof.small ? "(시험 횟수 적음)" : ""}.`));
     a.append(chartBtn(p));
@@ -360,11 +427,11 @@
     if (bad && !got) return host.replaceChildren(el("p", "av-err", `불러오지 못했어요: ${bad.message || bad}`));
     if (!got) return host.replaceChildren(el("p", "fu-muted", "불러오는 중…"));
     if (got.empty) return host.replaceChildren(el("p", "fu-muted", "아직 예측이 없어요. 매일 아침 7시 반쯤 만들어져요."));
-    const n = got.n, N = n.note || {}, today = kstDay(Date.now()), ps = products(), parts = [];
+    const n = got.n, N = n.note || {}, today = kstDay(Date.now()), ps = products(), ws = wideProducts(new Set(ps.map(p => p.pid))), parts = [];
     const head = el("div", "fu-head");
     head.append(el("div", "av-title", "🔮 앞으로 어떻게 될까?"));
     if (N.headline) head.append(el("p", "fu-headline", N.headline));
-    head.append(el("small", "fu-muted", `${mdw(n.day)} 아침 7시 반에 만든 예측이에요. 매일 아침 새로 만들어요.`));
+    head.append(el("small", "fu-muted", `${mdw(n.day)} 아침 7시 반에 만든 예측이에요. 매일 아침 새로 만들어요.${got.wide ? ` ETF 전체·지수(${got.wide.items.length}개)는 ${mdw(got.wide.day)} 아침 계산이에요(화~토 아침).` : ""}`));
     const next = ps.filter(p => p.f["1d"] && !p.coin), done = next.filter(p => p.f["1d"].done).length;
     if (n.day < today) head.append(el("p", "fu-note", "⚠ 오늘 아침 예측이 아직 없어서 지난 예측을 보여 줘요."));
     else if (next.length && done >= next.length / 2) head.append(el("p", "fu-note", "⏰ 오늘 장 예측은 끝났어요(결과는 '실제'로 적혀 있어요). 다음 거래일 방향은 밤사이 미국 시장을 본 뒤, 다음 아침 7시 반에 나와요."));
@@ -373,9 +440,9 @@
     for (const [v, t1, t2] of VIEWS) { const b = btn(v === mode ? "on" : "", null, () => setView(v)); b.dataset.fu = v; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(v === mode)); b.append(el("b", null, t1), el("small", null, t2)); nav.append(b); }
     parts.push(nav);
     if (mode !== "chart") {
-      const all = [...ps, ...cartProducts(today, new Set(ps.map(p => p.pid)))].sort((a, b) => (b.top?.prob || 0) - (a.top?.prob || 0));
+      const all = [...ps, ...ws, ...cartProducts(today, new Set([...ps, ...ws].map(p => p.pid)))].sort((a, b) => (b.top?.prob || 0) - (a.top?.prob || 0));
       parts.push(...(mode === "list" ? listView(all) : timeView(all)), modelBox());
-    } else chartView(parts, ps, today);
+    } else chartView(parts, [...ps, ...ws.filter(p => picked.has(p.pid))], today);
     if (N.watch?.length) { const s = el("section", "fu-sec"), ul = el("ul", "fu-watch"); for (const w of N.watch) ul.append(el("li", null, w)); s.append(secH("👀 지켜볼 것"), ul); parts.push(s); }
     parts.push(el("small", "fu-muted", `${N.caveat ? `${N.caveat} ` : ""}확률 70% = 비슷한 날 100번 중 70번꼴로 그쪽으로 끝났다는 뜻이에요(70% 오른다는 뜻이 아니에요). 틀릴 수 있고, 사라·팔라는 뜻이 아니에요.`));
     host.replaceChildren(...parts);
@@ -450,6 +517,8 @@
 .fl-nav button, .fl-times button { display: grid; gap: 1px; padding: 8px 4px; border-radius: 11px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; text-align: center; }
 .fl-nav b, .fl-times b { font-size: 14px; } .fl-nav small, .fl-times small { font-size: 11px; color: var(--muted); }
 .fl-nav button.on { border-color: #8b5cf6; background: rgba(139, 92, 246, .2); } .fl-times button.on { background: linear-gradient(135deg, #6366f1, #8b5cf6); border-color: transparent; color: #fff; } .fl-times button.on small { color: rgba(255, 255, 255, .85); }
+.fl-find { width: 100%; box-sizing: border-box; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--text); font-size: 14px; }
+.fl-fold > summary { cursor: pointer; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; font-size: 13.5px; font-weight: 700; color: var(--muted); } .fl-fold[open] > summary { margin-bottom: 8px; }
 .fl-kinds { display: flex; flex-wrap: wrap; gap: 6px; } .fl-kinds button { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); font-size: 13px; cursor: pointer; } .fl-kinds button.on { border-color: #8b5cf6; background: rgba(139, 92, 246, .2); font-weight: 700; }
 .fl-list { display: grid; gap: 6px; } .fl-hd, .fl-row > summary { display: grid; grid-template-columns: minmax(150px, 1.7fr) repeat(4, minmax(66px, 1fr)); gap: 4px 6px; align-items: center; } .fl-hd { padding: 0 12px 0 16px; font-size: 12px; color: var(--muted); } .fl-hd span:not(:first-child) { text-align: center; }
 .fl-row, .fl-t { border: 1px solid var(--line); border-left: 4px solid #94a3b8; border-radius: 11px; background: var(--panel); } #aiFuture :is(.fl-row, .fl-t) { color: var(--text); }

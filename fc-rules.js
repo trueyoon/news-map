@@ -40,7 +40,7 @@
       const rows = [];
       try {
         for (let off = 0; off < 20000; off += 1000) {
-          const r = await db.from("ai_forecasts").select("day,slot,pid,horizon,name,call,prob,unit,move,band,outcome,base_date,target_date").order("day").order("pid").order("horizon").range(off, off + 999);
+          const r = await db.from("ai_forecasts").select("day,slot,pid,horizon,name,call,prob,unit,move,band,outcome,base_date,target_date").neq("slot", "wide").order("day").order("pid").order("horizon").range(off, off + 999);
           if (r.error) throw r.error;
           rows.push(...(r.data || []));
           if (!r.data || r.data.length < 1000) break;

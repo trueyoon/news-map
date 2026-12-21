@@ -288,7 +288,7 @@
       const chips = el("div", "rfn-chips");
       for (const f of [...D.ai.fc].sort((a, b) => b.prob - a.prob)) {
         const z = zones.find(x => x.id === f.zone);
-        chips.append(el("span", `rfn-chip ${f.call === "up" ? "up" : "down"}`, `${z?.name || f.zone} ${f.call === "up" ? "▲" : "▼"}${f.prob}%`));
+        chips.append(el("span", `rfn-chip ${f.prob < 55 ? "" : f.call === "up" ? "up" : "down"}`, `${z?.name || f.zone} ${f.prob < 55 ? "모르겠음" : `${f.call === "up" ? "▲" : "▼"}${f.prob}%`}`));
       }
       const go = el("button", "rfn-link", `상승 ${up} · 하락 ${dn} 권역 — 자세히 (영향·예측 탭) →`); go.type = "button";
       go.addEventListener("click", () => { close(); try { showTab("impact"); } catch { /* 탭 없음 */ } });
