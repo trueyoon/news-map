@@ -1,9 +1,11 @@
-// 🛒 상품담기 및 비교 탭 (2026-12-04 사용자 "쇼핑몰 담기처럼 내 상품을 담고, AI 가 골라서 분석 + 1일·3일·1주일·한 달 예측" — 옛 "내 자산"(수량·단가 기록)을 바꿈)
-// - list-sort.js 가 불러옴(index.html 수정 없음). 옆 칸 탭 줄 [비교] 뒤에 [상품담기 및 비교]를 붙이고 showTab 을 감쌈(기억 cartTab·cartSel·cartKind·cartRun)
+// 🛒 [내 상품] 탭 — 옛 이름 "상품담기 및 비교" (2026-12-04 사용자 "쇼핑몰 담기처럼 내 상품을 담고, AI 가 골라서 분석 + 1일·3일·1주일·한 달 예측" — 옛 "내 자산"(수량·단가 기록)을 바꿈)
+// - list-sort.js 가 불러옴(index.html 수정 없음). 옆 칸 탭 줄 [예측] 뒤에 [내 상품]을 붙이고 showTab 을 감쌈(기억 cartTab·cartSel·cartKind·cartRun)
 // - 담는 것: 📈 주식·ETF(이름·코드 찾기 — 서버 함수 cart 가 금융위원회 공공데이터로 찾고 3년 종가를 받아 둠) · 💱 시세 상품(코스피·환율·금리·원자재·금·코인) · 🏠 부동산 단지(부동산 지도와 같은 단지·건물)
 // - 표: cart_items(로그인한 본인만 읽고 쓰고 지움) · cart_prices(담은 주식·ETF 종가) · cart_runs(AI 분석 기록) · cart_forecasts(예측 + 채점)
 // - 담은 것 중 골라서(최대 8개) [🤖 AI 분석·예측] → 상품마다 지금 상태 + 다음 거래일·3거래일·1주·1달 뒤 상승/하락 확률(부동산은 3개월) + 이유·틀리는 조건·과거 통계 근거
-//   예측은 저장되고 기한이 지나면 매일 밤 채점(🎯 성적표). 사라·팔라는 말 없음 — 확률은 "100번 중 몇 번꼴".
+// - 2026-12-21 사용자 "화면이 너무 많고 겹친다" → [비교] 탭과 합침: 체크한 것이 곧 비교 대상(그래프·짝 = compare.js 의 CMPTAB.box). 카드에 이미 있는 신호를 되풀이하던 "신호 종합" 칸은
+//   비교 표의 신호 칸으로, 성적표는 [예측] 탭의 "AI 예측 결과"로 가는 한 줄로 줄임. 옛 [비교] 탭에서 고른 상품은 한 번에 담을 수 있게 물어봄(cmpItems).
+//   예측은 저장되고 기한이 지나면 매일 밤 채점. 사라·팔라는 말 없음 — 확률은 "100번 중 몇 번꼴".
 (() => {
   if (typeof db === "undefined" || typeof el !== "function" || typeof showTab !== "function" || typeof $ !== "function") return;
   const DAY = 864e5, H = 36e5, MAX_PICK = 8, MAX_CART = 40;
@@ -11,7 +13,7 @@
     get(k, d) { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v == null ? d : v; } catch { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 기억 없음 */ } },
   };
-  const LBL = { ko: "상품담기 및 비교", en: "Cart & compare", ja: "カート・比較" };
+  const LBL = { ko: "내 상품", en: "My items", ja: "マイ商品" };
   for (const k of Object.keys(LBL)) if (typeof T !== "undefined" && T[k]) T[k].tabCart = LBL[k];
   const lang = () => (typeof LANG === "string" ? LANG : "ko");
 
@@ -19,7 +21,7 @@
   const tabBtn = el("button", null, LBL[lang()] || LBL.ko);
   tabBtn.id = "tabCart"; tabBtn.type = "button"; tabBtn.dataset.i18n = "tabCart";
   tabBtn.setAttribute("role", "tab"); tabBtn.setAttribute("aria-controls", "cart"); tabBtn.setAttribute("aria-selected", "false");
-  ($("tabCompare") || $("tabReflect") || $("tabMarket")).after(tabBtn);
+  ($("tabReflect") || $("tabMarket")).after(tabBtn);
   const panel = el("section");
   panel.id = "cart"; panel.setAttribute("role", "tabpanel"); panel.setAttribute("aria-labelledby", "tabCart");
   $("side").append(panel);
@@ -30,7 +32,7 @@
     baseShow.call(this, tab, symbol);
     const on = tab === "cart";
     tabBtn.setAttribute("aria-selected", String(on));
-    if (on) for (const id of ["tabNews", "tabMarket", "tabReflect", "tabCompare"]) $(id)?.setAttribute("aria-selected", "false");
+    if (on) for (const id of ["tabNews", "tabMarket", "tabReflect"]) $(id)?.setAttribute("aria-selected", "false");
     store.set("cartTab", on);
     if (on) { if ($("filterPanel") && !$("filterPanel").hidden && typeof toggleFilter === "function") toggleFilter(false); load(); }
     requestAnimationFrame(() => { try { map?.resize(); } catch { /* 지도 준비 전 */ } });
@@ -153,8 +155,8 @@
     const v = tot < 2 ? "thin" : sc >= 2 ? "pos" : sc <= -2 ? "neg" : "mix";
     return { v, ...VERDICT[v], pos, neg, info };
   }
-  function verdictChip(g, big) {
-    const c = el("span", `ct-verdict ${g.c}${big ? " big" : ""}`);
+  function verdictChip(g) {
+    const c = el("span", `ct-verdict ${g.c}`);
     c.append(el("b", null, `${g.i} ${g.t}`), el("small", null, ` 긍정 ${g.pos.length} · 주의 ${g.neg.length}`));
     return c;
   }
@@ -223,12 +225,15 @@
       // 2026-12-17 새 방식: 근거가 약하면 "모르겠음"(hold, 채점 뒤 outcome 3) + 80% 범위. 예전 방식은 무승부(2) — fc-rules.js 와 같은 셈
       for (const f of S.fcs) { f.v2 = Number(f.basis?.v) === 2; if (f.v2) f.hold = !!f.basis.hold; FCR.mark(f); f.range = f.v2 && f.basis.range != null ? Number(f.basis.range) : null; }
       if (globalThis.LIVEQ?.load) await LIVEQ.load().catch(() => {});
+      note = await globalThis.AINOTE?.load?.().catch(() => null) || null;
       const got = await Promise.all(S.items.map(it => seriesOf(it).catch(e => ({ error: e.message }))));
       S.items.forEach((it, i) => S.data.set(it.id, got[i]));
       S.at = Date.now();
     } catch (e) { S.error = e; }
     S.loading = false; render();
   }
+  // 매일 아침 사이트 AI 예측(담기만 하고 분석은 안 한 상품에 보여 줌)
+  let note = null;
   async function callFn(mode, params = {}, body = {}) {
     const token = (await db.auth.getSession()).data.session?.access_token;
     if (!token) throw new Error("로그인이 필요해요");
@@ -282,29 +287,41 @@
     const keepY = panel.scrollTop, open = new Set([...panel.querySelectorAll("details[data-k][open]")].map(d => d.dataset.k));
     panel.replaceChildren();
     const hero = el("div", "ct-hero");
-    hero.append(el("div", "ct-h", "🛒 상품담기 및 비교"),
-      el("p", null, "주식·ETF·시세·부동산을 담아 두고 나란히 비교해요. 신호를 모아 보고, AI 에게 앞으로(내일~1달, 부동산 3개월)를 물어봐요."));
-    if (S.items) {
-      const g = S.fcs.filter(f => f.outcome === 0 || f.outcome === 1), h = g.filter(f => f.outcome === 1).length;
-      const st = el("div", "ct-stats");
-      for (const [n, t] of [[S.items.length, "담은 상품"], [`${sel.length}/${MAX_PICK}`, "체크"], [S.runs.length, "AI 분석"], [g.length ? `${Math.round(h / g.length * 100)}%` : "–", g.length ? `채점 ${g.length}번 적중률` : "채점 전"]]) { const b = el("div", "ct-stat"); b.append(el("b", null, String(n)), el("small", null, t)); st.append(b); }
-      hero.append(st);
-    }
+    hero.append(el("div", "ct-h", "🛒 내 상품"),
+      el("p", null, "주식·ETF·시세·부동산을 담고, 체크한 것을 그래프로 나란히 비교하고, AI 에게 앞으로를 물어봐요."));
     panel.append(hero);
     if (S.error) {
       panel.append(el("p", "ct-err", noTable(S.error) ? "표가 아직 없어요 — SQL(cart_setup.sql)을 먼저 실행해야 해요." : `불러오지 못했어요: ${S.error.message || S.error}`));
       return;
     }
+    const old = oldPicks(); if (old) panel.append(old);
     panel.append(addBox());
     if (!S.items) { panel.append(el("p", "empty", S.loading ? "불러오는 중…" : "")); return; }
     panel.append(cartBox());
-    if (S.items.length) panel.append(signalBox(), compareBox(), aiBox());
-    panel.append(resultBox(), scoreBox(),
+    if (S.items.length) panel.append(compareBox(), aiBox());
+    panel.append(resultBox(), scoreLine(),
       el("p", "ct-muted", "ⓘ 값: 금융위원회 공공데이터(주식·ETF 종가 — 다음 영업일 오후), 한국투자증권(당일 시세), 이 사이트가 모은 시세, 국토교통부 실거래. AI 예측의 방향은 과거로 시험한 계산식이 정하고(근거가 약하면 '모르겠음'), 투자 권유가 아니에요."));
     for (const d of panel.querySelectorAll("details[data-k]")) if (open.has(d.dataset.k)) d.open = true;
     panel.scrollTop = keepY;
   }
 
+  // 옛 [비교] 탭에서 고른 상품이 아직 안 담겨 있으면 한 번 물어봄(이 기기 기억 cmpItems)
+  function oldPicks() {
+    if (!S.items || store.get("cmpMoved", false)) return null;
+    const K = { px: "px", stk: "stock", etf: "etf" }, xs = [];
+    for (const id of store.get("cmpItems", []) || []) {
+      const [k, code] = String(id).split(":"), kind = K[k]; if (!kind || S.items.some(x => x.kind === kind && x.code === code)) continue;
+      xs.push({ kind, code, name: (kind === "px" ? (typeof SYM !== "undefined" && SYM[code]?.[0]) || S.names.get(code) : globalThis.LIVEQ?.get?.(code)?.name) || code });
+    }
+    if (!xs.length || S.items.length + xs.length > MAX_CART) return null;
+    const b = el("div", "ct-box ct-old"), r = el("div", "ct-row"), yes = el("button", "ct-mini", `＋ ${xs.length}개 모두 담기`), no = el("button", "ct-mini ghost", "안 담을래요"); yes.type = no.type = "button";
+    b.append(el("span", null, `예전 [비교] 탭에서 고른 상품이 있어요: ${xs.map(x => x.name).join(", ")}`));
+    yes.onclick = async () => { yes.disabled = true; const q = await db.from("cart_items").insert(xs).select("id,kind,code"); if (q.error) { alert(`담지 못했어요: ${q.error.message}`); yes.disabled = false; return; } store.set("cmpMoved", true);
+      for (const x of q.data || []) if (sel.length < MAX_PICK) sel.push(x.id); store.set("cartSel", sel); await load(true);
+      const codes = xs.filter(x => x.kind !== "px").map(x => x.code).join(","); if (codes) callFn("refresh", { codes }).then(() => load(true)).catch(() => {}); };
+    no.onclick = () => { store.set("cmpMoved", true); render(); };
+    r.append(yes, no); b.append(r); return b;
+  }
   // 담기: [주식·ETF | 시세 | 부동산] + 찾기
   let qText = "", reKind = store.get("cartReKind", "apt");
   function addBox() {
@@ -419,7 +436,7 @@
   function cartBox() {
     const box = el("div", "ct-box");
     const head = el("div", "ct-row");
-    head.append(el("span", "ct-sec", `🛒 장바구니 ${S.items.length}개`), el("small", "ct-muted", `체크한 것 ${sel.length}/${MAX_PICK} — 신호·비교·AI 분석 대상`));
+    head.append(el("span", "ct-sec", `🛒 장바구니 ${S.items.length}개`), el("small", "ct-muted", `체크한 것 ${sel.length}/${MAX_PICK}개를 비교하고 AI 가 분석해요`));
     box.append(head);
     if (addMsg && Date.now() - addMsg.at < 8000) box.append(el("small", addMsg.ok ? "ct-ok" : "ct-err", addMsg.t));
     if (!S.items.length) { box.append(el("p", "ct-muted", "아직 비어 있어요. 위 [＋ 담기]에서 주식·ETF·시세·부동산을 담아 보세요.")); return box; }
@@ -477,6 +494,12 @@
       }
       const lf = lastFc(it);
       if (lf.length) c.append(fcStrip(lf, it, true));
+      else {                                             // 직접 분석한 적이 없으면 매일 아침 나오는 사이트 AI 예측
+        const pid = it.kind === "px" ? it.code : it.kind === "etf" ? `etf:${it.code}` : null, by = pid && note?.fc?.get(pid), xs = by && ["1d", "3d", "1w", "1m"].filter(h => by[h]);
+        if (xs?.length) { const b = el("button", "ct-site"), say = xs.filter(h => !by[h].hold); b.type = "button"; b.title = "[예측] 탭에서 자세히"; b.append(`🔮 ${md(note.day)} 아침 AI 예측: `);
+          say.forEach((h, i) => b.append(i ? " · " : "", `${h === "1d" ? "다음 거래일" : HZ_KO[h]} `, el("b", by[h].call, `${by[h].call === "up" ? "▲" : "▼"}${by[h].prob}%`)));
+          b.append(!say.length ? "방향은 모르겠음" : say.length < xs.length ? " · 나머지는 모름" : "", " ›"); b.onclick = () => globalThis.AIFUTURE?.open(pid); c.append(b); }
+      }
       list.append(c);
     }
     box.append(list);
@@ -511,73 +534,42 @@
     return w;
   }
 
-  // 🚦 신호 종합(체크한 것)
-  function signalBox() {
-    const its = S.items.filter(x => sel.includes(x.id));
-    const box = el("details", "ct-box ct-sigbox"); box.dataset.k = "sig"; box.open = store.get("cartSigOpen", true);
-    box.ontoggle = () => store.set("cartSigOpen", box.open);
-    const sm = el("summary"); sm.append(el("span", "ct-sec", "🚦 신호 종합"), el("small", "ct-muted", ` 체크한 ${its.length}개`)); box.append(sm);
-    if (!its.length) { box.append(el("p", "ct-muted", "카드의 네모 칸을 체크하면 여기서 신호를 모아 봐요.")); return box; }
-    const ORDER = { pos: 0, mix: 1, neg: 2, thin: 3 };
-    const rows = its.map(it => ({ it, g: signals(it) })).sort((a, b) => ORDER[a.g.v] - ORDER[b.g.v] || (b.g.pos.length - b.g.neg.length) - (a.g.pos.length - a.g.neg.length));
-    const cnt = { pos: 0, mix: 0, neg: 0, thin: 0 }; for (const r of rows) cnt[r.g.v]++;
-    const bar = el("div", "ct-sigbar");
-    for (const k of ["pos", "mix", "neg", "thin"]) if (cnt[k]) { const b = el("span", VERDICT[k].c); b.style.flex = String(cnt[k]); b.title = `${VERDICT[k].t} ${cnt[k]}개`; b.textContent = `${VERDICT[k].i} ${cnt[k]}`; bar.append(b); }
-    box.append(bar);
-    for (const { it, g } of rows) {
-      const r = el("details", `ct-sigrow ${g.c}`); r.dataset.k = `sr${it.id}`;
-      const s = el("summary"); s.append(el("b", null, it.name), el("small", "ct-tag", it.kind === "re" ? RE_KO[it.meta?.re_kind] || "부동산" : KIND_KO[it.kind]), verdictChip(g));
-      const top = [...g.pos.slice(0, 1).map(t => `＋ ${t}`), ...g.neg.slice(0, 1).map(t => `！ ${t}`)];
-      r.append(s);
-      if (top.length) s.append(el("small", "ct-muted ct-sigtop", top.join("   ")));
-      r.append(sigList(g));
-      box.append(r);
-    }
-    box.append(el("small", "ct-muted", "🟢 긍정 신호가 주의 신호보다 2개 이상 많음 · 🟠 주의 신호가 2개 이상 많음 · 🟡 비슷함 · ⚪ 셀 신호가 2개 미만. 오름세·흔들림·1년 위치·AI 확률(55% 이상만)·거래 수·지역 전세가율을 규칙으로 센 거예요. 사라·팔라는 뜻이 아니고 투자 자문이 아니에요 — 결정 전에는 전문가와 확인하세요."));
-    return box;
-  }
-
-  // 비교 표(체크한 것)
+  // 📊 나란히 비교(체크한 것): 그래프·짝은 compare.js, 표는 여기
   function compareBox() {
-    const its = S.items.filter(x => sel.includes(x.id) && x.kind !== "re");
-    const res = S.items.filter(x => sel.includes(x.id) && x.kind === "re");
-    const box = el("details", "ct-box"); box.dataset.k = "cmp"; box.open = store.get("cartCmpOpen", true);
+    const its = S.items.filter(x => sel.includes(x.id) && x.kind !== "re"), res = S.items.filter(x => sel.includes(x.id) && x.kind === "re");
+    const box = el("details", "ct-box ct-cmp"); box.dataset.k = "cmp"; box.open = store.get("cartCmpOpen", true);
     box.ontoggle = () => store.set("cartCmpOpen", box.open);
     { const sm = el("summary"); sm.append(el("span", "ct-sec", "📊 나란히 비교"), el("small", "ct-muted", ` 체크한 ${its.length + res.length}개`)); box.append(sm); }
-    if (!its.length && !res.length) { box.append(el("p", "ct-muted", "카드의 네모 칸을 체크하면 여기서 나란히 비교해요.")); return box; }
-    if (its.length) {
-      const wrap = el("div", "ct-tw"), t = el("table", "ct-table");
-      const hr = t.createTHead().insertRow();
-      for (const h of ["상품", "지금 값", "하루", "1주", "1달", "1년", "보통 하루 움직임", "1년 중 위치"]) hr.append(el("th", null, h));
-      const tb = t.createTBody();
-      const ss = its.map(it => stats(S.data.get(it.id)?.pts, it));
-      its.forEach((it, i) => {
-        const s = ss[i], r = tb.insertRow();
-        r.append(el("th", null, it.name));
-        if (!s) { const td = el("td", "ct-muted", "값 없음"); td.colSpan = 7; r.append(td); return; }
-        r.append(el("td", null, fmtV(s.last, it)));
-        for (const v of [s.c1, s.c5, s.c21, s.c1y]) r.append(el("td", dirCls(v), chgTxt(v, it)));
-        r.append(el("td", null, s.usual == null ? "–" : isRate(it) ? `±${s.usual.toFixed(2)}%p` : `±${s.usual.toFixed(2)}%`));
-        const pos = el("td"); if (s.pos != null) { const bar = el("span", "ct-pos"); const dot = el("i"); dot.style.left = `${s.pos}%`; bar.append(dot); pos.append(bar, el("small", null, ` ${s.pos}%`)); } else pos.textContent = "–"; r.append(pos);
-      });
-      wrap.append(t); box.append(wrap);
-      // 한 줄 정리
-      const ok = its.map((it, i) => ({ it, s: ss[i] })).filter(x => x.s && !isRate(x.it));
-      if (ok.length >= 2) {
-        const best = ok.reduce((a, b) => (b.s.c1y ?? -1e9) > (a.s.c1y ?? -1e9) ? b : a), calm = ok.reduce((a, b) => (b.s.usual ?? 1e9) < (a.s.usual ?? 1e9) ? b : a), wild = ok.reduce((a, b) => (b.s.usual ?? -1) > (a.s.usual ?? -1) ? b : a);
-        const lines = [];
-        if (best.s.c1y != null) lines.push(`1년 동안 가장 많이 오른 건 ${best.it.name}(${sgn(best.s.c1y)}%)`);
-        if (calm !== wild) lines.push(`하루 흔들림은 ${calm.it.name}(±${calm.s.usual.toFixed(2)}%)이 가장 작고 ${wild.it.name}(±${wild.s.usual.toFixed(2)}%)이 가장 커요`);
-        box.append(el("p", "ct-sum", `🧾 ${lines.join(", ")}.`));
-      }
-      box.append(el("small", "ct-muted", "하루·1주·1달은 거래일 기준(코인은 1·7·30일), 금리는 %p. '보통 하루 움직임' = 최근 약 3달 하루 등락 크기의 중간값, '1년 중 위치' = 1년 최저 0% ~ 최고 100%."));
-    }
+    if (!its.length && !res.length) { box.append(el("p", "ct-muted", "위 카드의 네모 칸을 체크하면 여기서 나란히 비교해요.")); return box; }
+    if (its.length && globalThis.CMPTAB) box.append(CMPTAB.box(its.map(it => ({ id: `${it.kind}:${it.code}`, kind: it.kind, code: it.code, name: it.name, rate: isRate(it), src: it })), { table: compareTable, sig: S.at }));
     for (const it of res) {
-      const d = S.data.get(it.id) || {}, p = d.place;
-      const t = reTrend(d.mon);
-      box.append(el("p", "ct-sum", `🏠 ${it.name}: 이 집 ${p?.pyeong_12m ? `평당 ${man(p.pyeong_12m)}, 12개월 거래 ${p.trades_12m}건` : `최근 12개월 거래 없음${p?.last_date ? `(마지막 ${String(p.last_date).slice(0, 7)} ${man(Number(p.last_price))}원)` : ""}`}${t ? ` · ${areaName(it)} 전체 평당 1년 ${sgn(t.pct)}%` : ""} — 부동산은 달 단위 통계라 표 대신 따로 봐요.`));
+      const d = S.data.get(it.id) || {}, p = d.place, t = reTrend(d.mon);
+      box.append(el("p", "ct-sum", `🏠 ${it.name}: 이 집 ${p?.pyeong_12m ? `평당 ${man(p.pyeong_12m)}, 12개월 거래 ${p.trades_12m}건` : `최근 12개월 거래 없음${p?.last_date ? `(마지막 ${String(p.last_date).slice(0, 7)} ${man(Number(p.last_price))}원)` : ""}`}${t ? ` · ${areaName(it)} 전체 평당 1년 ${sgn(t.pct)}%` : ""}`));
     }
+    if (res.length) { const a = el("a", "ct-link", "집끼리 비교는 부동산 페이지 [집 비교] 탭에서 ›"); a.href = "real-estate.html?go=r-homecmp"; box.append(a); }
     return box;
+  }
+  function compareTable(rows, per) {
+    const wrap = el("div", "ct-tw"), t = el("table", "ct-table"), hr = t.createTHead().insertRow(), tb = t.createTBody();
+    for (const h of ["상품", "지금 값", "하루", "1주", "1달", "1년", "보통 하루 움직임", `${per} 중 가장 크게 빠진 폭`, "1년 중 위치", "신호"]) hr.append(el("th", null, h));
+    for (const { it, s: w, all, letter, now } of rows) {
+      const r = tb.insertRow(), th = el("th"); th.append(letter, ` ${it.name}`); r.append(th);
+      const posTd = v => { const td = el("td"); if (v == null) td.textContent = "–"; else { const bar = el("span", "ct-pos"), dot = el("i"); dot.style.left = `${v}%`; bar.append(dot); td.append(bar, el("small", null, ` ${v}%`)); } return td; };
+      if (it.monthly) {                                  // 집값 지수(달 값)
+        const y = all.slice(-13), a = y[0], b = y[y.length - 1], c1y = y.length === 13 ? (b.v / a.v - 1) * 100 : null, lo = Math.min(...y.map(x => x.v)), hi = Math.max(...y.map(x => x.v));
+        const ms = []; for (let i = Math.max(1, all.length - 13); i < all.length; i++) ms.push(Math.abs(all[i].v / all[i - 1].v - 1) * 100); const u = med(ms);
+        const v = (b ? `평당 약 ${Math.round(b.v).toLocaleString()}만` : now);
+        r.append(el("td", null, v), el("td", null, "–"), el("td", null, "–"), el("td", null, "–"), el("td", dirCls(c1y), chgTxt(c1y, it)), el("td", null, u == null ? "–" : `±${u.toFixed(1)}%/달`), el("td", null, "–"), posTd(b && hi > lo ? Math.round((b.v - lo) / (hi - lo) * 100) : null), el("td", "ct-muted", "달 값")); continue;
+      }
+      const s = stats(S.data.get(it.src.id)?.pts, it), g = signals(it.src);
+      if (!s) { const td = el("td", "ct-muted", "값을 받는 중"); td.colSpan = 9; r.append(td); continue; }
+      r.append(el("td", null, fmtV(s.last, it)));
+      for (const v of [s.c1, s.c5, s.c21, s.c1y]) r.append(el("td", dirCls(v), chgTxt(v, it)));
+      r.append(el("td", null, s.usual == null ? "–" : isRate(it) ? `±${s.usual.toFixed(2)}%p` : `±${s.usual.toFixed(2)}%`), el("td", null, w?.mdd == null ? "–" : `−${Math.abs(w.mdd).toFixed(1)}%`), posTd(s.pos));
+      const td = el("td"); td.append(verdictChip(g)); r.append(td);
+    }
+    wrap.append(t); const d = el("details", "ct-how"); d.append(el("summary", null, "표 읽는 법"), el("small", "ct-muted", "하루·1주·1달은 거래일 기준(코인은 1·7·30일), 금리는 %p. '보통 하루 움직임' = 최근 약 3달 하루 등락 크기의 중간값, '1년 중 위치' = 1년 최저 0% ~ 최고 100%. 신호 = 오름세·흔들림·1년 위치·AI 확률(55% 이상만)을 규칙으로 센 것 — 🟢 긍정이 2개 이상 많음 · 🟠 주의가 2개 이상 많음 · 🟡 비슷함 · ⚪ 셀 신호가 2개 미만. 자세한 내용은 위 카드의 신호를 누르면 나와요. 사라·팔라는 뜻이 아니고 투자 자문이 아니에요."));
+    const o = el("div"); o.append(wrap, d); return o;
   }
 
   // AI 분석 단추
@@ -659,33 +651,16 @@
     return box;
   }
 
-  // 🎯 성적표
-  function scoreBox() {
-    const box = el("details", "ct-box"); box.dataset.k = "score";
-    const U = FCR.dedupe(S.fcs, f => `${f.kind}|${f.code}`).rows;   // 같은 상품·기준일을 여러 번 분석한 것은 마지막 하나만
-    const g = U.filter(f => f.outcome === 0 || f.outcome === 1), wait = U.filter(f => f.outcome == null), draws = U.filter(f => f.outcome === 2 || f.outcome === 3);
-    const hits = g.filter(f => f.outcome === 1).length;
-    { const sm = el("summary"); sm.append(el("span", "ct-sec", "🎯 AI 예측 성적표"), el("small", "ct-muted", ` ${g.length ? `${g.length}번 중 ${hits}번 맞음 (${Math.round(hits / g.length * 100)}%)` : "아직 채점된 예측 없음"}`)); box.append(sm); }
-    if (!S.fcs.length) { box.append(el("p", "ct-muted", "예측이 쌓이면 기간마다 얼마나 맞았는지 보여 줘요(동전 던지기 50%와 비교).")); return box; }
-    const t = el("table", "ct-table"), hr = t.createTHead().insertRow();
-    for (const h of ["기간", "채점", "맞음", "맞은 비율", "무승부·모르겠음", "채점 기다림"]) hr.append(el("th", null, h));
-    const tb = t.createTBody();
-    for (const [h, ko] of HZ) {
-      const gg = g.filter(f => f.horizon === h), ww = wait.filter(f => f.horizon === h), dd = draws.filter(f => f.horizon === h);
-      if (!gg.length && !ww.length && !dd.length) continue;
-      const hh = gg.filter(f => f.outcome === 1).length, r = tb.insertRow();
-      r.append(el("th", null, ko), el("td", null, `${gg.length}번`), el("td", null, `${hh}번`), el("td", gg.length >= 10 ? (hh / gg.length > 0.5 ? "up" : "down") : "ct-muted", gg.length ? `${Math.round(hh / gg.length * 100)}%` : "–"), el("td", "ct-muted", `${dd.length}번`), el("td", null, `${ww.length}개`));
-    }
-    box.append(t);
-    // 확률별
-    const bands = [[50, 55], [55, 60], [60, 101]].map(([a, b]) => { const xs = g.filter(f => f.prob >= a && f.prob < b); return { a, b, n: xs.length, h: xs.filter(f => f.outcome === 1).length }; }).filter(x => x.n);
-    if (bands.length) box.append(el("p", null, `말한 확률별: ${bands.map(x => `${x.a}${x.b > 100 ? "% 이상" : `~${x.b - 1}%`} → ${x.n}번 중 ${x.h}번(${Math.round(x.h / x.n * 100)}%)`).join(" · ")}`));
-    box.append(el("small", "ct-muted", `모르겠음 = 근거가 약해 방향을 말하지 않은 것(맞음·틀림에서 뺌). 무승부(12/16 이전) = 실제 변화가 그 기간 보통 움직임의 절반도 안 돼 방향이 거의 우연으로 갈린 것 — 맞음·틀림에서 빼요. 30번 넘게 쌓여야 우연과 구별돼요. 같은 날 여러 상품이 함께 움직여서 실제로 따로 센 기회는 이보다 적어요. 채점은 매일 밤 9시 50분(공식 종가 기준, 부동산은 신고가 다 모인 달).`));
-    return box;
+  // 🎯 성적: 자세한 것은 [예측] 탭의 AI 예측 결과(이 탭에서 한 예측도 같이 채점돼 나옴)
+  function scoreLine() {
+    const g = FCR.dedupe(S.fcs, f => `${f.kind}|${f.code}`).rows.filter(f => f.outcome === 0 || f.outcome === 1), k = g.filter(f => f.outcome === 1).length;   // 되풀이는 마지막 하나만
+    const b = el("div", "ct-box"), r = el("div", "ct-row"), go = el("button", "ct-mini", "[예측] 탭에서 자세히 ›"); go.type = "button";
+    go.onclick = () => { showTab("reflect"); globalThis.AIVERDICT?.setView("result"); };
+    r.append(el("span", null, g.length ? `🎯 여기서 한 예측 성적: ${g.length}번 중 ${k}번 맞음 (${Math.round(k / g.length * 100)}%, 동전 던지기 50%)` : "🎯 여기서 한 예측은 아직 채점 전이에요. 매일 밤 9시 50분에 채점돼요."), go); b.append(r); return b;
   }
 
   globalThis.CARTTAB = { load, state: () => S, render, newsOf, stats };
-  if (store.get("cartTab", false) || store.get("myTab", false)) { try { localStorage.removeItem("myTab"); } catch { /* 없음 */ } setTimeout(() => showTab("cart"), 0); }
+  if (store.get("cartTab", false) || store.get("cmpTab", false)) { try { localStorage.removeItem("cmpTab"); } catch { /* 없음 */ } setTimeout(() => showTab("cart"), 0); }   // cmpTab = 옛 [비교] 탭을 보고 있던 경우
   setInterval(() => { if (onTab() && !document.hidden && !running && Date.now() - S.at > 10 * 60e3) load(true); }, 60e3);
 
   const css = document.createElement("style");
@@ -704,9 +679,6 @@
   background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #0d9488 120%); box-shadow: 0 6px 18px rgba(79, 70, 229, .25); }
 .ct-hero .ct-h { font-size: 20px; font-weight: 800; letter-spacing: -.2px; }
 .ct-hero p { margin: 0; font-size: 13px; line-height: 1.55; opacity: .92; }
-.ct-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.ct-stat { background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .22); border-radius: 10px; padding: 6px 8px; display: grid; }
-.ct-stat b { font-size: 17px; } .ct-stat small { font-size: 11px; opacity: .85; }
 /* 칸 */
 .ct-box { grid-template-columns: minmax(0, 1fr); background: var(--panel); border: 1px solid var(--ct-line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 9px; box-shadow: 0 1px 0 rgba(255, 255, 255, .03), 0 4px 14px rgba(0, 0, 0, .12); }
 details.ct-box > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
@@ -749,9 +721,12 @@ details.ct-box > summary::after { content: "▾"; margin-left: auto; color: var(
 .ct-news { font-size: 12.5px; padding: 2px 0; } .ct-news a { color: var(--text); }
 #cart .up { color: var(--up); } #cart .down { color: var(--down); } #cart .flat { color: var(--muted); }
 /* 신호 */
+.ct-mini { border: 1px solid #8b5cf6; background: rgba(139, 92, 246, .16); color: var(--text); border-radius: 999px; padding: 5px 13px; font-size: 13px; font-weight: 700; cursor: pointer; } .ct-mini.ghost { border-color: var(--ct-line); background: transparent; font-weight: 400; }
+.ct-old .ct-row { justify-content: flex-start; } .ct-link { font-size: 13px; color: var(--accent); }
+.ct-site { border: 0; background: none; padding: 0; text-align: left; color: var(--text); font-size: 12px; line-height: 1.6; cursor: pointer; } .ct-site:hover { text-decoration: underline; }
+.ct-how { margin-top: 6px; } .ct-how > summary { cursor: pointer; font-size: 12.5px; color: var(--muted); } .ct-table .ct-verdict { font-size: 11.5px; padding: 1px 8px; }
 .ct-verdict { display: inline-flex; align-items: baseline; gap: 4px; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; border: 1px solid var(--vc); background: var(--vb); color: var(--text); }
 .ct-verdict b { color: var(--vc); } .ct-verdict small { color: var(--muted); font-size: 11px; }
-.ct-verdict.big { font-size: 14px; padding: 4px 12px; }
 .v-pos { --vc: var(--ct-pos); --vb: rgba(34, 197, 94, .12); } .v-neg { --vc: var(--ct-neg); --vb: rgba(249, 115, 22, .12); }
 .v-mix { --vc: var(--ct-mix); --vb: rgba(234, 179, 8, .12); } .v-thin { --vc: var(--ct-thin); --vb: rgba(148, 163, 184, .1); }
 .ct-card .ct-sigd > summary { list-style: none; color: var(--text); } .ct-card .ct-sigd > summary::-webkit-details-marker { display: none; }
@@ -760,13 +735,6 @@ details.ct-box > summary::after { content: "▾"; margin-left: auto; color: var(
 .ct-sig i { flex: none; width: 17px; height: 17px; border-radius: 50%; display: inline-grid; place-items: center; font-style: normal; font-weight: 900; font-size: 11px; color: #fff; }
 .s-pos i { background: var(--ct-pos); } .s-neg i { background: var(--ct-neg); } .s-info i { background: transparent; color: var(--muted); border: 1px solid var(--ct-line); }
 .s-info span { color: var(--muted); }
-.ct-sigbar { display: flex; gap: 3px; border-radius: 999px; overflow: hidden; font-size: 12px; font-weight: 800; }
-.ct-sigbar span { padding: 4px 10px; background: var(--vb); color: var(--vc); border: 1px solid var(--vc); border-radius: 999px; text-align: center; min-width: 46px; }
-.ct-sigrow { border: 1px solid var(--ct-line); border-left: 4px solid var(--vc); border-radius: 10px; padding: 8px 10px; background: rgba(127, 127, 127, .03); }
-.ct-sigrow > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; list-style: none; }
-.ct-sigrow > summary::-webkit-details-marker { display: none; }
-.ct-sigrow > summary > b { font-size: 14px; } .ct-sigrow > summary .ct-verdict { margin-left: auto; }
-.ct-sigtop { width: 100%; }
 /* 표 */
 .ct-tw { overflow-x: auto; } .ct-table { border-collapse: collapse; font-size: 12.5px; width: 100%; white-space: nowrap; }
 .ct-table th, .ct-table td { padding: 6px 8px; border-bottom: 1px solid var(--ct-line); text-align: right; } .ct-table th:first-child { text-align: left; } .ct-table thead th { color: var(--muted); font-weight: 600; }
@@ -798,7 +766,7 @@ html[data-theme="light"] .ct-card { background: #fff; }
 html[data-theme="light"] #cart { --ct-pos: #15803d; --ct-neg: #c2410c; --ct-mix: #a16207; --ct-thin: #64748b; }
 @media (prefers-reduced-motion: reduce) { .ct-card, .ct-go { transition: none; } .ct-card:hover, .ct-go:hover { transform: none; } }
 @media (max-width: 600px) { .ct-cards { grid-template-columns: 1fr; } .ct-seg button { padding: 4px 9px; font-size: 12.5px; } .ct-result select { max-width: 100%; }
-  .ct-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ct-hero .ct-h { font-size: 18px; } .ct-sigrow > summary .ct-verdict { margin-left: 0; } }
+  .ct-hero .ct-h { font-size: 18px; } }
 `;
   document.head.append(css);
 })();

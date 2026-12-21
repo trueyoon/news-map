@@ -15,7 +15,7 @@
     { key: "reFc", name: "🏠 부동산 권역 예측", table: "re_ai_notes" },
     { key: "good", name: "📣 호재뉴스 AI 글", table: "re_good_notes" },
   ];
-  const KIND = { chat: "🐾 쿼카", cart: "🛒 상품담기 AI", cmp: "⚖️ 비교 탭 해석", item: "🏠 집 AI 분석", compare: "🏠 집 비교 AI", my: "💼 옛 내 자산" };
+  const KIND = { chat: "🐾 쿼카", cart: "🛒 내 상품 AI", cmp: "⚖️ 옛 비교 탭 해석", item: "🏠 집 AI 분석", compare: "🏠 집 비교 AI", my: "💼 옛 내 자산" };
   const kstDay = (t = Date.now()) => new Date(t + 9 * H).toISOString().slice(0, 10);
   const monthOf = d => d.slice(0, 7);
   const prevMonth = m => { const [y, mm] = m.split("-").map(Number); return mm === 1 ? `${y - 1}-12` : `${y}-${String(mm - 1).padStart(2, "0")}`; };
@@ -200,7 +200,7 @@
     // 사람별(누를 때 부르는 AI 만)
     const users = Object.entries(s.byUser).sort((a, b) => b[1].usd - a[1].usd);
     if (users.length) {
-      pane.append(el("h4", null, "사람별 (쿼카·상품담기·비교·집 분석)"));
+      pane.append(el("h4", null, "사람별 (쿼카·내 상품·집 분석)"));
       const ut = pane.appendChild(el("table"));
       for (const [u, v] of users) {
         const tr = ut.appendChild(el("tr"));
