@@ -1,6 +1,6 @@
 // 단지·건물 상세 화면 위쪽 정리 (사용자 요청 2026-12-17 "관심단지·매물 비교·AI 분석·집 비교 단추가 세로로 — 가로로 같은 크기, 밑의 칸도 읽기 쉽게")
 // - 다른 파일(re-watch·re-finder·re-homecmp)이 p.sub 뒤에 하나씩 붙인 단추들을 한 줄(같은 폭 4칸, 좁으면 2칸)로 모음 — 단추의 동작·글은 그 파일들 그대로
-//   "⚖️ 매물 비교 보기"·"🏠 집 비교 보기"(담은 게 있을 때만 보임)는 그 아래 작은 줄로
+//   "🏠 집 비교 보기"(담은 게 있을 때만 보임)는 그 아래 작은 줄로. 2026-12-21 "매물 비교" 단추는 집 비교로 합쳐 3칸
 // - 건축물대장 줄("4,424세대 · 28개 동 · 최고 14층(지하 1층) · 사용승인 …")을 작은 칸 4개로 + 외관·로드뷰 링크를 같은 카드에
 // - 면적 타입: 제목을 짧게(설명은 작은 글씨), 단추를 크게
 // re-impact.js 가 맨 마지막에 불러옴(그래야 openPlace 를 가장 바깥에서 감싸 다른 단추가 다 붙은 뒤에 정리). real-estate.html 수정 없음
@@ -10,7 +10,7 @@
 
   const css = mk("style");
   css.textContent = `
-#detail .dt-acts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 4px 0 0; }
+#detail .dt-acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 0; }
 #detail .dt-acts > .rf-add { margin: 0; width: 100%; min-height: 48px; padding: 8px 6px; border-radius: 12px; border: 1px solid var(--line);
   background: var(--panel-2); color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.3; white-space: normal; word-break: keep-all;
   display: flex; align-items: center; justify-content: center; text-align: center; transition: border-color .15s, background .15s; }
@@ -48,7 +48,7 @@ html[data-theme="light"] { --dt-sale: #d97706; --dt-cnt: #7c3aed; --dt-new: #db2
 #detail .tile[data-tone="cnt"] { --tn: var(--dt-cnt); } #detail .tile[data-tone="new"] { --tn: var(--dt-new); }
 #detail .tile[data-tone="jeon"] { --tn: var(--dt-jeon); } #detail .tile[data-tone="stn"] { --tn: var(--dt-stn); }
 @container side (max-width: 520px) {
-  #detail .dt-acts, #detail .dt-bstats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #detail .dt-bstats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #detail .type-pick .chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #detail .type-pick .chips button { white-space: normal; text-align: left; line-height: 1.35; }
   #detail .type-pick .chips button small:first-of-type::before { content: "\\A"; white-space: pre; }
@@ -94,8 +94,8 @@ html[data-theme="light"] { --dt-sale: #d97706; --dt-cnt: #7c3aed; --dt-new: #db2
     if (btns.length) {
       let acts = box.querySelector(":scope > .dt-acts"), go = box.querySelector(":scope > .dt-go");
       if (!acts) { acts = mk("div", "dt-acts"); go = mk("div", "dt-go"); sub.after(acts, go); }
-      const isGo = b => b.classList.contains("rf-go-cmp") || /보기$/.test(b.textContent.trim());
-      const rank = b => b.classList.contains("rw-star") ? 0 : b.classList.contains("rf-ai-btn") ? 2 : b.classList.contains("hc-add") ? 3 : 1;
+      const isGo = b => /보기$/.test(b.textContent.trim());
+      const rank = b => b.classList.contains("rw-star") ? 0 : b.classList.contains("rf-ai-btn") ? 2 : 1;
       btns.filter(b => !isGo(b)).sort((a, b) => rank(a) - rank(b)).forEach(b => acts.append(b));
       btns.filter(isGo).forEach(b => go.append(b));
       const ai = box.querySelector(":scope > .rf-ai-detail");

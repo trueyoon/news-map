@@ -2,7 +2,7 @@
 // - re-impact.js 가 불러옴(real-estate.html 수정 없음). 자료는 SQL re_news_price.sql 의 표(매일 06:10 KST 계산):
 //   re_news_events(지역 부동산 소식 = 한 시·구에 한 주제가 처음 나온 날, 30일 안 같은 지역·주제는 하나) · re_event_outcomes(그 뒤 30·90·180일 그 지역 아파트값,
 //   같은 단지·크기끼리 비교, 같은 시·도 전체를 빼서 "시장 대비") · re_event_stats(주제별 다 끝난 기록의 성적)
-// - 붙는 곳: ① [영향·예측] 탭의 권역 카드 아래 "📚 뉴스 → 집값 기록"(주제별 성적표 + 최근 소식과 진행 중 숫자, 주제 고르기 — 기억 reNpTheme)
+// - 붙는 곳: ① [영향·예측] 탭 맨 아래 "지난 기록"의 접는 칸 📚 뉴스 → 집값 기록(REIMPTAB.addFold — 펼칠 때만 받음, 주제별 성적표 + 최근 소식과 진행 중 숫자, 주제 고르기 — 기억 reNpTheme)
 //   ② 첫 화면 요약(re-front.js 가 RENEWSPRICE.front 호출) 한 칸. 표가 없으면 아무것도 안 붙음
 // - 기간이 끝나고 신고(계약 후 30일)가 다 모이면(+35일) 확정. 그 전 숫자는 "진행 중"(거래가 덜 모여 흔들림). 원인을 뜻하지 않음 — 기록이 쌓여야 의미가 생김
 (() => {
@@ -47,8 +47,7 @@
   // ── ① [영향·예측] 탭 칸 ──
   let theme = store.get("reNpTheme", "");
   function section(D) {
-    const box = el("section", "np-box"); box.id = "npBox";
-    box.append(el("h3", "re-h", "📚 뉴스 → 집값 기록"));
+    const box = el("section", "np-box");
     box.append(el("p", "re-imp-note", "지역 부동산 소식(교통·재건축·개발·공급 등)이 나온 뒤 그 지역 아파트값이 같은 시·도(서울/경기) 전체보다 더 올랐는지 계속 기록해요. "
       + "같은 단지·같은 크기끼리 '소식 전 180일 → 소식 뒤 N일' 중간값을 비교해서, 팔린 단지 구성에 덜 흔들려요. 30·90·180일 결과는 기간이 끝나고 신고가 다 모이면(+35일) 확정돼요. 기록이 쌓일수록 '이런 소식 뒤엔 보통 이랬다'가 보여요 — 원인을 뜻하지는 않아요."));
     // 성적표
@@ -116,29 +115,7 @@
       globalThis.REIMPACT?.showNews?.(code);
     } catch (e) { console.warn("re-newsprice", e); }
   }
-  // [영향·예측] 칸이 다시 그려질 때마다 권역 카드 아래에 붙임
-  let busy = false;
-  async function attach() {
-    const pane = document.getElementById("pane-impact");
-    if (!pane || pane.hidden || busy || pane.querySelector("#npBox")) return;
-    const grid = pane.querySelector(".re-zones");
-    if (!grid) return;
-    busy = true;
-    try {
-      const D = await load();
-      if (!pane.querySelector("#npBox") && grid.isConnected) grid.after(section(D));
-    } catch (e) { console.warn("re-newsprice", e?.message || e); }
-    finally { busy = false; if (!grid.isConnected) attach(); }   // 받는 사이 탭이 다시 그려졌으면 새 자리에 다시(2026-12-18 — 안 하면 칸이 빠짐)
-  }
-  const watch = () => {
-    const pane = document.getElementById("pane-impact");
-    if (!pane) return false;
-    new MutationObserver(() => attach()).observe(pane, { childList: true });
-    new MutationObserver(() => attach()).observe(pane, { attributes: true, attributeFilter: ["hidden"] });
-    attach();
-    return true;
-  };
-  if (!watch()) { let n = 0; const t = setInterval(() => { if (watch() || ++n > 60) clearInterval(t); }, 500); }
+  globalThis.REIMPTAB?.addFold({ id: "npBox", title: "📚 뉴스 → 집값 기록", sub: "교통·재건축·개발 소식이 나온 뒤, 그 지역 집값이 시장보다 더 올랐는지", draw: async () => section(await load()) });
 
   // ── ② 첫 화면 요약 칸 ──
   async function front(host, { sec, pc: pcf }) {
@@ -154,14 +131,12 @@
         s.append(l);
       } else if (D.firstDay) s.append(el("p", "rfn-txt", `지역 부동산 소식 뒤 그 지역 집값이 시장보다 더 올랐는지 기록하고 있어요. 첫 확정 결과(30일)는 ${md(addDays(D.firstDay, 65))}쯤 나와요.`));
       const go = el("button", "rfn-link", "기록 보기 (영향·예측 탭) →"); go.type = "button";
-      go.addEventListener("click", () => { REFRONT?.close?.(); try { showTab("impact"); setTimeout(() => document.getElementById("npBox")?.scrollIntoView({ behavior: "smooth", block: "start" }), 1500); } catch { /* 탭 없음 */ } });
+      go.addEventListener("click", () => { REFRONT?.close?.(); try { showTab("impact"); setTimeout(() => REIMPTAB?.openFold("npBox")?.scrollIntoView({ behavior: "smooth", block: "start" }), 1500); } catch { /* 탭 없음 */ } });
       s.append(go);
       host.replaceWith(s);
     } catch (e) { console.warn("re-newsprice front", e?.message || e); host.remove(); }
   }
-  globalThis.RENEWSPRICE = { front, load, section, preview(raw) {   // 미리보기: 표가 생기기 전 모양 확인용(raw = {events, outcomes, stats, firstDay})
-    const out = new Map(); for (const o of raw.outcomes || []) { if (!out.has(o.event_id)) out.set(o.event_id, {}); out.get(o.event_id)[o.horizon] = o; }
-    dataAt = Date.now(); dataP = Promise.resolve({ events: raw.events || [], out, stats: raw.stats || [], firstDay: raw.firstDay }); attach(); } };
+  globalThis.RENEWSPRICE = { front, load, section };
 
   const css = document.createElement("style");
   css.textContent = `
@@ -173,7 +148,7 @@
 .np-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .np-chips button { font: inherit; font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--c, var(--line)); background: transparent; color: var(--muted); cursor: pointer; }
 .np-chips button.on { color: var(--text); font-weight: 700; background: color-mix(in srgb, var(--c, var(--accent, #6366f1)) 20%, transparent); }
-.np-list { display: grid; gap: 2px; }
+.np-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .np-row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
 .np-l { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; min-width: 0; }
 .np-day { color: var(--muted); font-variant-numeric: tabular-nums; }

@@ -1,5 +1,5 @@
 // 💹 금리가 바뀐 뒤 지역별 반응 + 🏗 건설·리츠 주가 (사용자 2026-11-25 "3번도 이어서" — 부동산 아이디어 2차 ③, 최종 목표 "세계정세 → 금리 → 부동산·관련 주식")
-// - re-impact.js 가 불러옴(real-estate.html 수정 없음). [영향·예측] 탭 권역 카드(+ 📚 뉴스 → 집값 기록) 아래에 한 칸(#rrBox) — 다시 그려질 때마다 붙임
+// - re-impact.js 가 불러옴(real-estate.html 수정 없음). [영향·예측] 탭 맨 아래 "지난 기록"의 접는 칸 두 개(REIMPTAB.addFold — 펼칠 때만 받음)
 // - ① 금리 반응: SQL re_rate_reaction.sql 의 re_rate_episodes(기준금리가 바뀐 구간)·re_rate_reaction(구간마다 시·구 72곳 + 전체:
 //      같은 단지·크기 "전 180일 → 뒤 90일" 값 변화, 전체 대비, 거래 수 변화) → 내린 뒤 전체보다 더 오른 곳·덜 오른 곳, 올린 뒤 거래가 더 줄어든 곳
 //      ⚠ 인하 3번·인상 1번뿐이고 같은 때 대출 규제 등 다른 일도 섞여 있음 — 금리만의 효과가 아님
@@ -50,7 +50,6 @@
   // ── ① 금리 반응 ──
   function rateBlock(D) {
     const box = el("div", "rr-part");
-    box.append(el("h3", "re-h", "💹 금리가 바뀐 뒤 지역별 반응 (아파트)"));
     if (!D.ep.length) { box.append(el("p", "re-imp-note", "금리 반응 기록을 준비 중이에요(SQL re_rate_reaction.sql 실행 뒤 매달 계산).")); return box; }
     box.append(el("p", "re-imp-note", "한국은행 기준금리가 바뀐 달 1일을 기준으로, 시·구마다 같은 단지·같은 크기의 '바뀌기 전 180일 → 바뀐 뒤 90일' 값 변화와 거래 수 변화를 서울·경기 전체와 비교했어요. "
       + "⚠ 아파트 실거래가 3년치라 인하·인상 구간이 몇 번뿐이고, 같은 때 대출 규제·계절 같은 다른 일도 섞여 있어요 — 금리만의 효과로 읽으면 안 돼요."));
@@ -126,7 +125,6 @@
   }
   function stockBlock(D) {
     const box = el("div", "rr-part");
-    box.append(el("h3", "re-h", "🏗 건설·리츠 주가와 집값"));
     box.append(el("p", "re-imp-note", "부동산과 함께 움직이기 쉬운 국내 상장 상품이에요. 건설 ETF·건설사는 분양·수주·재건축 소식에, 리츠는 금리에 민감한 편이에요. 원인·추천이 아니라 나란히 보는 자료예요(종가: 금융위원회 공공데이터, 당일: 한국투자증권)."));
     const t = el("table", "rr-t");
     const hr = el("tr"); hr.append(...["상품", "종가", "1달", "3달", "1년"].map(x => el("th", null, x))); t.append(hr);
@@ -190,36 +188,13 @@
   }
 
   // ── [영향·예측] 탭에 붙이기 ──
-  let busy = false;
-  async function attach() {
-    const pane = document.getElementById("pane-impact");
-    if (!pane || pane.hidden || busy || pane.querySelector("#rrBox")) return;
-    const grid = pane.querySelector(".re-zones");
-    if (!grid) return;
-    busy = true;
-    try {
-      const D = await load();
-      if (pane.querySelector("#rrBox") || !grid.isConnected) return;
-      const box = el("section", "rr-box"); box.id = "rrBox";
-      box.append(rateBlock(D), stockBlock(D));
-      (pane.querySelector("#npBox") || grid).after(box);
-    } catch (e) { console.warn("re-rate", e?.message || e); }
-    finally { busy = false; if (!grid.isConnected) attach(); }   // 받는 사이 탭이 다시 그려졌으면 새 자리에 다시(2026-12-18 — 안 하면 칸이 빠짐)
-  }
-  const watch = () => {
-    const pane = document.getElementById("pane-impact");
-    if (!pane) return false;
-    new MutationObserver(() => attach()).observe(pane, { childList: true });
-    new MutationObserver(() => attach()).observe(pane, { attributes: true, attributeFilter: ["hidden"] });
-    attach();
-    return true;
-  };
-  if (!watch()) { let n = 0; const t = setInterval(() => { if (watch() || ++n > 60) clearInterval(t); }, 500); }
-  globalThis.RERATE = { load, preview(extra) { dataAt = Date.now(); dataP = load().then(D => Object.assign(D, extra)); document.getElementById("rrBox")?.remove(); attach(); } };   // preview: 표가 생기기 전 미리보기용
+  globalThis.REIMPTAB?.addFold({ id: "rrRate", title: "💹 금리가 바뀐 뒤 지역별 반응 (아파트)", sub: "기준금리를 내리거나 올린 뒤, 어느 지역이 더 오르고 거래가 줄었는지", draw: async () => rateBlock(await load()) });
+  globalThis.REIMPTAB?.addFold({ id: "rrStock", title: "🏗 건설·리츠 주가와 집값", sub: "건설사·건설 ETF·리츠 값과 서울·경기 아파트값을 나란히", draw: async () => stockBlock(await load()) });
+  globalThis.RERATE = { load };
 
   const css = document.createElement("style");
   css.textContent = `
-.rr-box { display: grid; gap: 12px; margin-top: 8px; } .rr-part { display: grid; gap: 6px; }
+.rr-part { display: grid; gap: 6px; }
 .rr-eps { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px; }
 .rr-ep { border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; display: grid; gap: 1px; font-size: 12px; }
 .rr-ep.cut { border-left: 4px solid var(--down, #3b82f6); } .rr-ep.hike { border-left: 4px solid var(--up, #ef4444); } .rr-ep small { color: var(--muted); font-size: 11px; }

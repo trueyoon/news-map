@@ -44,8 +44,8 @@
     if (g.gn) (await wait(() => globalThis.REGOOD?.setView))?.(g.gn);
     if (g.vd) (await wait(() => globalThis.AIVERDICT))?.setView(g.vd);
     if (g.fu) (await wait(() => globalThis.AIFUTURE))?.setView(g.fu);
-    if (g.finder) (await wait(() => globalThis.REFINDER))?.setView(g.finder);
     if (g.rank) (await wait(() => globalThis.RERANK))?.set(g.rank);
+    if (g.fold) { await wait(() => $1(`#${g.fold}`)); REIMPTAB.openFold(g.fold); }
     if (g.front) (await wait(() => globalThis.REFRONT))?.open(g.front);
     if (g.color) { (await wait(() => globalThis.RECOLOR))?.setMode(g.color); return () => [...document.querySelectorAll(g.color === "gap" ? ".cm-gapbtn" : ".cm-btn:not(.cm-gapbtn)")].find(shown); }
     if (g.dz) {
@@ -75,7 +75,7 @@
     for (const n of ["wheel", "touchstart", "pointerdown", "keydown"]) removeEventListener(n, stop, { capture: true });
   }
   // 2026-12-21 화면 정리로 없앤 자리 → 합친 자리(예전 대화·저장한 답 속 단추가 계속 되게)
-  const MOVED = { "n-forecast": "n-future", "n-futchart": "n-future", "n-score": "n-verdict" };
+  const MOVED = { "n-forecast": "n-future", "n-futchart": "n-future", "n-score": "n-verdict", "r-findcmp": "r-homecmp", "r-ranksgg": "r-sale" };
   async function go(id) {
     id = MOVED[id] || id;
     const p = globalThis.QKPLACES?.get(id);

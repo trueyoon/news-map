@@ -204,6 +204,24 @@
     return box;
   }
 
+  // 접어 둔 지난 기록(2026-12-21 화면 정리): 펼칠 때만 자료를 받음 — re-newsprice.js(뉴스 → 집값)·re-rate.js(금리 반응, 건설·리츠)가 addFold 로 넣음
+  const folds = [];                                          // { id, title, sub, draw: async () => 그릴 칸, open }
+  function foldBox(f) {
+    const d = el("details", "re-fold"), s = el("summary"), body = el("div", "re-fold-b"); d.id = f.id;
+    s.append(el("h3", "re-h", f.title), el("small", null, f.sub)); d.append(s, body);
+    d.addEventListener("toggle", async () => {
+      f.open = d.open;
+      if (!d.open || body.childElementCount) return;
+      body.append(el("p", "re-imp-note", "불러오는 중…"));
+      try { body.replaceChildren(await f.draw()); }
+      catch (e) { console.warn(f.id, e?.message || e); body.replaceChildren(); d.open = false; s.lastChild.textContent = "지금은 불러오지 못했어요 — 잠시 뒤 다시 펼쳐 주세요"; }
+    });
+    if (f.open) d.open = true;
+    return d;
+  }
+  function addFold(f) { folds.push(f); document.getElementById("reRecs")?.append(foldBox(f)); }
+  function openFold(id) { const f = folds.find(x => x.id === id); if (f) f.open = true; const d = document.getElementById(id); if (d) d.open = true; return d; }
+
   let picked = null;
   function render() {
     if (!data || !active) return;
@@ -249,6 +267,9 @@
     parts.push(grid);
     const sel = el("div", "re-sel"); sel.id = "reImpSel";
     parts.push(el("h3", "re-h", "📍 고른 지역"), sel);
+    const recs = el("div", "re-recs"); recs.id = "reRecs";
+    recs.append(el("div", "re-recs-h", "🗂 지난 기록 — 궁금할 때 눌러서 펼쳐 보세요"), ...folds.map(foldBox));
+    parts.push(recs);
     parts.push(el("p", "re-imp-note", "출처: 국토교통부 실거래가(아파트 매매·전월세), 한국은행 ECOS(금리·대출), 국토교통부 「미분양주택현황보고」(KOSIS), 뉴스 제목(연합뉴스·뉴시스 등). 미분양은 경기도는 시 단위라 구가 있는 시는 그 시 전체."));
     pane.replaceChildren(...parts);
     if (picked) (picked.zone ? pickZone(picked.zone) : pick(picked.code));
@@ -335,13 +356,17 @@
       const t = setInterval(() => { if (++n > 120) return clearInterval(t); if (document.getElementById("app")?.hidden || typeof map === "undefined" || !map) return; clearInterval(t); showTab("impact"); }, 500);
     }
   } catch { /* 기억 없음 */ }
-  globalThis.REIMPTAB = { load, render, pick, pickZone, get data() { return data; } };
+  globalThis.REIMPTAB = { load, render, pick, pickZone, addFold, openFold, get data() { return data; } };
 
   const css = document.createElement("style");
   css.textContent = `
 .re-imp { overflow-y: auto; padding: 8px 12px 16px; display: grid; gap: 8px; align-content: start; }
 .re-imp-note { font-size: 11.5px; color: var(--muted); margin: 0; line-height: 1.5; }
 .re-h { font-size: 15px; margin: 8px 0 0; }
+.re-recs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 10px; min-width: 0; } .re-recs-h { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.re-fold { min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
+.re-fold > summary { cursor: pointer; } .re-fold > summary .re-h { display: inline; margin: 0; } .re-fold > summary small { display: block; margin: 2px 0 0 16px; font-size: 11.5px; color: var(--muted); }
+.re-fold-b, .re-fold-b > * { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; } .re-fold-b { margin-top: 8px; }
 .re-macro { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
 .re-mt { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; display: grid; gap: 1px; }
 .re-mn { font-size: 11.5px; color: var(--muted); } .re-mv { font-size: 17px; font-weight: 800; } .re-md { font-size: 11.5px; font-weight: 700; }
