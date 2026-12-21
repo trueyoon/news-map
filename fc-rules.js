@@ -1,4 +1,4 @@
-// 🧮 AI 예측 셈 규칙 (2026-12-17 사용자 "10건 중 3건 맞추는 적중률을 잡아 줘") — 예측 창·성적표·AI 판단 결과·상품담기가 같이 씀
+// 🧮 AI 예측 셈 규칙 (2026-12-17 사용자 "10건 중 3건 맞추는 적중률을 잡아 줘") — [예측] 탭(AI 예측 결과·향후 예측)·상품담기가 같이 씀
 // - 새 방식(NEW 날짜부터, 서버 ai-brief 판 10·cart 판 2): 방향은 과거로 시험한 계산식(밤사이 미국 시장)이 정하고, 근거가 약하면(확률 55% 미만) "모르겠음" — 맞음·틀림에 안 셈.
 //   대신 80% 범위(보통 움직임 × K)를 보여 주고 그 안에 들었는지 따로 셈. 무승부는 없음(작은 움직임도 그대로 셈 — 시험도 그렇게 했음).
 // - 옛 방식 기록은 지우지 않고 따로 보여 줌. 예전 무승부 규칙(보통 움직임의 절반 미만은 뺌) 그대로.
@@ -32,24 +32,5 @@
   const rangeTxt = (v, unit) => (v == null ? null : `±${txt(Number(v))}${unit === "%p" ? "%p" : "%"}`);
   // 값으로: 5,039 ±4.4% → [4818, 5261]
   const rangeOf = (base, v, unit) => (base == null || v == null ? null : unit === "%p" ? [Number(base) - v, Number(base) + v] : [Number(base) * (1 - v / 100), Number(base) * (1 + v / 100)]);
-  // 사이트 예측 줄(모두) — 10분 기억, 예측 창·성적표가 같이 씀
-  let cache = null, at = 0, wait = null;
-  function load() {
-    if (cache && Date.now() - at < 600e3) return Promise.resolve(cache);
-    return wait || (wait = (async () => {
-      const rows = [];
-      try {
-        for (let off = 0; off < 20000; off += 1000) {
-          const r = await db.from("ai_forecasts").select("day,slot,pid,horizon,name,call,prob,unit,move,band,outcome,base_date,target_date").neq("slot", "wide").order("day").order("pid").order("horizon").range(off, off + 999);
-          if (r.error) throw r.error;
-          rows.push(...(r.data || []));
-          if (!r.data || r.data.length < 1000) break;
-        }
-        const d = dedupe(rows); d.rows.forEach(mark);
-        cache = d; at = Date.now();
-        return cache;
-      } finally { wait = null; }
-    })());
-  }
-  globalThis.FCR = { NEW, K, HOLD, isNew, isHold, range, dedupe, mark, rangeTxt, rangeOf, load };
+  globalThis.FCR = { NEW, K, HOLD, isNew, isHold, range, dedupe, mark, rangeTxt, rangeOf };
 })();

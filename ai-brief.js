@@ -1,7 +1,7 @@
 // AI 예측·해설 화면 (2026-11-20 사용자 요청 — 최종 목표: 세계정세 → 투자 상품·부동산까지 이어서 추론)
 // - 서버 함수 ai-brief 가 매일 아침(07:25 KST) Claude 에게 우리 기록의 숫자(재료)만 주고 받은 것을 검사해 저장:
 //   ai_notes(하루 한 줄: headline · forecasts 상품별 1주·1달 예측 · notes 항목별 한마디 · facts 재료) + ai_forecasts(예측 줄, 기간이 지나면 채점).
-// - 이 파일: ① 최신 한 줄을 읽어 globalThis.AINOTE 로 나눠 줌(forecast.js "🔮 예측" 창이 씀 — 이 파일이 불러옴)
+// - 이 파일: ① 최신 한 줄을 읽어 globalThis.AINOTE 로 나눠 줌([예측] 탭의 향후 예측 ai-future.js 가 씀)
 //   ② 사용자 요청 "해설을 위에 몰지 말고 하나하나에": 뉴스 팝업(그 기사 주제의 한마디 + 그 주제 ETF 예측) ·
 //      시세 탭 카드(#px-기호)·ETF 칸(#px-ETF-코드)마다 "🔮 1주 … · 1달 …" + "🤖 한마디"를 붙임.
 //   (판 1에서 ☀ 요약 창 맨 위에 붙이던 AI 해설은 요약이 길어서 뺌.)
@@ -104,7 +104,7 @@
     if (!line && !nt) return null;
     const box = el("div", "ai-chip");
     box.title = tx("tip");
-    if (line) { const b = box.appendChild(el("button", "ai-fcline")); b.append(line); b.type = "button"; b.addEventListener("click", e => { e.stopPropagation(); globalThis.AIFC?.open(pid); }); }
+    if (line) { const b = box.appendChild(el("button", "ai-fcline")); b.append(line); b.type = "button"; b.addEventListener("click", e => { e.stopPropagation(); document.querySelector("#brief:not([hidden]) .rf-x")?.click(); globalThis.AIFUTURE?.open(pid); }); }
     if (nt) box.append(el("div", "ai-note1", `🤖 ${nt.text}`));
     const ids = [...new Set([...(nt?.fact_ids || []), ...Object.values(byH || {}).flatMap(f => f.fact_ids || [])])];
     const fb = factsBox(n, ids);
@@ -157,11 +157,6 @@
   subs.add(() => attachMarket());
 
   globalThis.AINOTE = { load, factLine, factsBox, openUrl, fcLine, fcText, expText, tx, preview(row) { note = index(row); at = Date.now(); for (const f of subs) try { f(note); } catch { /* 무시 */ } }, reload() { note = undefined; } };
-
-  // 🔮 예측 창(forecast.js)
-  const s = document.createElement("script");
-  s.src = "forecast.js";
-  document.head.append(s);
 
   const css = document.createElement("style");
   css.textContent = `

@@ -74,7 +74,10 @@
     }
     for (const n of ["wheel", "touchstart", "pointerdown", "keydown"]) removeEventListener(n, stop, { capture: true });
   }
+  // 2026-12-21 화면 정리로 없앤 자리 → 합친 자리(예전 대화·저장한 답 속 단추가 계속 되게)
+  const MOVED = { "n-forecast": "n-future", "n-futchart": "n-future", "n-score": "n-verdict" };
   async function go(id) {
+    id = MOVED[id] || id;
     const p = globalThis.QKPLACES?.get(id);
     if (!p) { say("🐾 이 화면은 지금 없어요", "메뉴가 바뀐 것 같아요. 쿼카에게 다시 물어봐 주세요."); return false; }
     if (p.go.saved) { globalThis.QUOKKA?.saved(); return true; }
@@ -94,7 +97,7 @@
   }
   // 다른 페이지에서 넘어온 경우
   async function arrive() {
-    const q = new URLSearchParams(location.search), id = q.get("go");
+    const q = new URLSearchParams(location.search), id = MOVED[q.get("go")] || q.get("go");
     if (!id) return;
     q.delete("go"); history.replaceState(null, "", location.pathname + (q.size ? `?${q}` : "") + location.hash);   // 새로 고침 때 다시 움직이지 않게
     if (!QKPLACES.get(id)) return;
