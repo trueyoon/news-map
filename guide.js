@@ -41,6 +41,7 @@
       if (hiddenMkt.delete(k)) { local.set("hiddenMkt", [...hiddenMkt]); renderFilter(); renderMarket(); }
     }
     if (g.tab) showTab(g.tab);
+    if (g.vd) (await wait(() => globalThis.AIVERDICT))?.setView(g.vd);
     if (g.finder) (await wait(() => globalThis.REFINDER))?.setView(g.finder);
     if (g.rank) (await wait(() => globalThis.RERANK))?.set(g.rank);
     if (g.front) (await wait(() => globalThis.REFRONT))?.open(g.front);
