@@ -1,6 +1,9 @@
 // 🔮 향후 예측 — [AI 판단 결과] 탭의 두 번째 안쪽 탭 (2026-12-21 사용자 "예측 모델이 필요해 … 'AI 예측 결과'와 '향후 예측' 탭으로 나눠줄래?")
 // - 상품마다 카드 하나: 지난 값 그래프 + 앞으로 움직일 범위(80%) 부채꼴 + [내일 · 3거래일 · 1주 · 1달] 방향·확률·값 범위 + 이유.
 //   방향은 계산식이 뚜렷할 때만 말하고(내일 55%·3일 65% 이상), 아니면 "모르겠음" + 범위. 1주·1달은 시험에서 동전과 같아 범위만(CLAUDE.md "적중률 바로잡기").
+// - 2026-12-21 사용자 "목록 탭을 만들어 주고, 3일·1주일·한 달 뒤로 시간을 고르는 목록 탭도" → 보기 세 개:
+//   [📋 상품 목록](어떤 상품이 어떻게 될지 한 줄씩) · [⏱ 기간별 목록](기간을 고르면 상품마다 방향·범위·AI 분석·비슷한 때 기록) · [📈 그래프](처음 만든 카드).
+//   "비슷한 때 기록"(f.past, 서버 ai-brief/past.js)은 참고 사실이지 예측이 아님 — 방향 색을 쓰지 않고 따로 적음.
 // - 자료: ai_notes(AINOTE, 매일 07:25) · ai_forecasts(그날 기준값) · 화면이 이미 받은 하루 시세(market.daily)·당일 시세(LIVEQ, 운영자만) · etf_daily(고른 ETF 만, 약 100일)
 //   · re_forecasts(권역 집값) · ai-verdict.js 의 기록(실제 성적·상품담기 예측). Claude 안 부름(비용 0), 새 표·SQL 없음.
 // - ai-verdict.js 가 칸(#aiFuture)을 만들고 AIFUTURE.load(칸)을 부름. list-sort.js 가 ai-verdict.js 다음에 불러옴.
@@ -24,6 +27,8 @@
   const moveOf = (a, b, unit) => (unit === "%p" ? b - a : (b / a - 1) * 100);
   const moveTxt = (m, unit) => `${m > 0 ? "▲" : m < 0 ? "▼" : ""}${Math.abs(m).toFixed(2)}${unit === "%p" ? "%p" : "%"}`;
   const cls = m => (m > 0 ? "up" : m < 0 ? "down" : "");
+  const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 기억 없음 */ } } };
+  const btn = (c, t, f) => { const b = el("button", c, t); b.type = "button"; b.onclick = f; return b; };
   const svg = (n, a = {}, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
 
   // ── 자료 ──
@@ -90,6 +95,28 @@
     }
     return [...m.values()].sort((a, b) => (b.top?.prob || 0) - (a.top?.prob || 0));
   }
+
+  // 상품담기에서 받은 예측(아직 결과 전, 사이트 상품과 겹치는 시세는 빼고) — 목록 두 개에 같이 나옴
+  function cartProducts(today, have) {
+    const m = new Map();
+    for (const r of AIVERDICT.rows() || []) {
+      if (r.src !== "cart" || r.outcome != null || (r.kind === "px" && have.has(r.code))) continue;
+      const due = AIVERDICT.dueOf(r); if (due < today) continue;
+      const p = m.get(r.key) || m.set(r.key, { pid: `cart:${r.key}`, name: r.name || r.code, unit: r.unit || "%", cart: true, kind: r.kind, code: r.code, f: {}, past: [], after: [] }).get(r.key), o = p.f[r.horizon];
+      if (o && o.day >= r.day) continue;
+      p.f[r.horizon] = { ...r, range: FCR.range(r), due };
+      if (r.base_value != null && (!p.baseD || String(r.base_date) >= p.baseD)) { p.baseV = Number(r.base_value); p.baseD = String(r.base_date).slice(0, 10); }
+    }
+    for (const p of m.values()) {
+      const q = p.kind === "px" ? null : globalThis.LIVEQ?.get?.(p.code);
+      if (q?.price && q._t && LIVEQ.tradeInfo) { const ti = LIVEQ.tradeInfo(q._t); if (p.baseD && ti.day > p.baseD) p.after = [{ d: ti.day, v: Number(q.price), intra: ti.intra }]; }
+      p.made = Object.values(p.f).map(f => f.day).sort().pop();
+      p.top = Object.values(p.f).filter(f => !f.hold).sort((a, b) => b.prob - a.prob)[0] || null;
+    }
+    return [...m.values()];
+  }
+  const KINDS = [["all", "전체"], ["stock", "📈 주식·ETF"], ["fx", "💱 환율·금리"], ["raw", "🛢 원자재·코인"], ["re", "🏠 집값"]];
+  const kindOf = p => (p.pid.startsWith("etf:") || p.pid === "KOSPI" || ["stock", "etf"].includes(p.kind) || /^KOS/.test(p.code || "") ? "stock" : /USD|JPY|CNY|EUR|UST|KTB|JGB|TIPS|DXY/.test(p.code || p.pid) ? "fx" : "raw");
 
   // ── 그래프: 지난 값(선) → 기준 → 앞으로 80% 범위(부채꼴) + 예측 뒤 실제 값(점선 없이 굵은 선) ──
   function chart(p, W) {
@@ -228,6 +255,101 @@
     return s;
   }
 
+  // ── 📋 상품 목록 · ⏱ 기간별 목록 ──
+  const VIEWS = [["list", "📋 상품 목록", "무엇이 어떻게 될까"], ["time", "⏱ 기간별 목록", "3일·1주일·한 달 뒤"], ["chart", "📈 그래프", "상품마다 자세히"]];
+  const TIMES = [["1d", "다음 거래일"], ["3d", "3일 뒤"], ["1w", "1주일 뒤"], ["1m", "한 달 뒤"]];
+  let mode = store.get("fuView", "list"), hz = store.get("fuHz", "3d"), kind = "all";
+  if (!VIEWS.some(v => v[0] === mode)) mode = "list"; if (!HZS.includes(hz)) hz = "3d";
+  const dirTxt = f => `${f.call === "up" ? "▲ 상승" : "▼ 하락"} ${f.prob}%`;
+  const noteOf = p => { const n = got.n.notes, th = [...(got.n.themeEtf || [])].find(([, x]) => x === p.pid)?.[0]; return (n.get(p.pid) || (th && n.get(`theme:${th}`)))?.text || null; };
+  const nowOf = p => { const x = p.after[p.after.length - 1]; return x ? { v: x.v, d: x.d, intra: x.intra, m: p.baseV != null ? moveOf(p.baseV, x.v, p.unit) : null } : { v: p.baseV, d: p.baseD, m: null }; };
+  const leanTxt = x => (x.lean >= 57 ? "오른 적이 더 많았음" : x.lean <= 43 ? "내린 적이 더 많았음" : "거의 반반");
+  const pastTxt = (x, unit) => `${x.when ? `지난 ${Math.round(x.years)}년, 지금처럼 ${x.when}` : `지난 ${Math.round(x.years)}년`} ${x.n}번 중 ${x.up}번 올랐어요${x.med != null ? ` (보통 ${x.med > 0 ? "+" : x.med < 0 ? "−" : ""}${Math.abs(x.med)}%)` : ""}${x.via ? ` · ${x.via} 기록` : ""}`;
+  function nowEl(p) {
+    const x = nowOf(p), s = el("span", "fl-now"); if (x.v == null) return s;
+    s.append(el("b", null, val(x.v, p.unit))); if (x.m != null) s.append(" ", el("span", cls(x.m), moveTxt(x.m, p.unit)));
+    s.append(el("small", null, ` ${md(x.d)}${x.intra ? " 장중" : ""}`)); return s;
+  }
+  const chartBtn = p => (p.cart ? el("small", "fu-muted", `🛒 상품담기에서 ${mdw(p.made)}에 분석한 것`) : btn("fl-go", "📈 그래프로 보기", () => goChart(p.pid)));
+  function goChart(pid) {
+    mode = "chart"; store.set("fuView", mode); draw();
+    const c = [...host.querySelectorAll(".fu-card")].find(x => x.dataset.pid === pid); if (!c) return;
+    c.scrollIntoView({ block: "center" }); c.classList.add("flash"); setTimeout(() => c.classList.remove("flash"), 1800);
+  }
+  // 한 문장으로: 가장 뚜렷한 방향 + 가장 먼 기간의 범위 + 비슷한 때 기록
+  function verdict(p) {
+    const s = el("span", "fl-say"), far = [...HZS].reverse().map(h => p.f[h]).find(f => f && !f.done && f.range != null);
+    if (p.top) s.append(el("b", p.top.call, `${mdw(p.top.due)}까지 ${p.top.call === "up" ? "오르는" : "내리는"} 쪽`), ` (확률 ${p.top.prob}%). `); else s.append(el("b", "fu-unk", "방향은 아직 모르겠어요"), ". ");
+    if (far && p.baseV != null) { const [lo, hi] = FCR.rangeOf(p.baseV, far.range, p.unit); s.append(`${mdw(far.due)}엔 ${val(lo, p.unit)}~${val(hi, p.unit)} 사이로 봐요.`); }
+    const x = p.f["1m"]?.past; if (x && (x.lean >= 57 || x.lean <= 43)) s.append(el("span", "fu-muted", ` 📊 비슷한 때 한 달 뒤엔 ${leanTxt(x)}(${x.n}번 중 ${x.up}번 상승).`));
+    return s;
+  }
+  function mini(p, h) {
+    const f = p.f[h], c = el("span", `fl-c ${!f ? "none" : f.hold ? "hold" : f.call}${f?.done ? " done" : ""}`); if (!f) { c.append("–"); return c; }
+    c.append(el("small", "fl-ch", HNAME[h]), el("b", null, f.hold ? "모름" : `${f.call === "up" ? "▲" : "▼"}${f.prob}%`));
+    if (f.done && f.real) { const m = moveOf(p.baseV, f.real.v, p.unit); c.append(el("small", cls(m), `실제 ${moveTxt(m, p.unit)}`)); }
+    else c.append(el("small", null, f.done ? "결과 대기" : FCR.rangeTxt(f.range, p.unit) || ""));
+    return c;
+  }
+  function listView(ps) {
+    const out = [], bar = el("div", "fl-kinds");
+    for (const [k, t] of KINDS) { const b = btn(k === kind ? "on" : "", t, () => { kind = k; draw(); }); b.setAttribute("aria-pressed", String(k === kind)); bar.append(b); }
+    out.push(bar);
+    const xs = kind === "re" ? [] : ps.filter(p => kind === "all" || kindOf(p) === kind);
+    if (xs.length) {
+      const box = el("div", "fl-list"), hd = el("div", "fl-hd"); hd.append(el("span", null, "상품 (누르면 이유)"), ...HZS.map(h => el("span", null, HNAME[h]))); box.append(hd);
+      for (const p of xs) {
+        const d = el("details", `fl-row ${p.top?.call || "hold"}`), s = el("summary"), k = `l|${p.pid}`; d.open = open.has(k); d.ontoggle = () => { if (d.open) open.add(k); else open.delete(k); };
+        const nm = el("span", "fl-nm"); nm.append(el("b", null, `${p.cart ? "🛒 " : ""}${p.name}`), nowEl(p));
+        s.append(nm, ...HZS.map(h => mini(p, h)), verdict(p)); d.append(s);
+        const b = el("div", "fl-body"), nt = noteOf(p); if (nt) b.append(el("p", null, `🤖 ${nt}`));
+        for (const h of HZS) { const f = p.f[h]; if (!f?.reason) continue; const r = b.appendChild(el("div", "fu-re")); r.append(el("b", null, `${HNAME[h]} · ${f.hold ? "모르겠음" : dirTxt(f)}`), el("div", null, f.reason)); if (f.past) r.append(el("small", "fu-muted", `📊 ${pastTxt(f.past, p.unit)}.`)); }
+        b.append(chartBtn(p)); d.append(b); box.append(d);
+      }
+      out.push(box);
+    }
+    if (kind === "all" || kind === "re") { const r = reBox(); if (r) out.push(r); }
+    out.push(el("p", "fu-legend", "▲▼ 와 % = 그 방향으로 끝날 확률. '모름' = 방향을 말할 근거가 약함. ± = 10번 중 8번은 그 안에서 움직인다는 폭이에요."));
+    return out;
+  }
+  function timeView(ps) {
+    const out = [], seg = el("div", "fl-times"); seg.setAttribute("role", "tablist");
+    const xs = ps.filter(p => p.f[hz]), dueMost = h => { const c = new Map(); for (const p of ps) { const d = p.f[h]?.due; if (d) c.set(d, (c.get(d) || 0) + 1); } return [...c].sort((a, b) => b[1] - a[1])[0]?.[0]; };
+    for (const [h, t] of TIMES) { const d = dueMost(h), b = btn(h === hz ? "on" : "", null, () => { hz = h; store.set("fuHz", h); draw(); }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(h === hz)); b.append(el("b", null, t), el("small", null, d ? `${mdw(d)}쯤` : "")); seg.append(b); }
+    out.push(seg);
+    const today = kstDay(Date.now()), end = dueMost(hz) || today, ev = [];
+    if (globalThis.RF?.eventsOn) for (let i = 0; i < 40; i++) { const d = kstDay(Date.now() + i * DAY); if (d > end) break; for (const e of RF.eventsOn(d)) if (e.n !== "EIA" || hz !== "1m") ev.push(`${md(d)} ${EVENT[e.n] || e.n}`); }
+    const live = xs.filter(p => !p.f[hz].done), dir = live.filter(p => !p.f[hz].hold).sort((a, b) => b.f[hz].prob - a.f[hz].prob), unk = live.filter(p => p.f[hz].hold).sort((a, b) => Math.abs((b.f[hz].past?.lean ?? 50) - 50) - Math.abs((a.f[hz].past?.lean ?? 50) - 50)), fin = xs.filter(p => p.f[hz].done);
+    const sum = el("div", "fl-sum"), up = dir.filter(p => p.f[hz].call === "up").length;
+    sum.append(el("b", null, dir.length ? `방향이 보이는 상품 ${dir.length}개 (상승 ${up} · 하락 ${dir.length - up}), 모르겠음 ${unk.length}개` : live.length ? `방향을 말할 수 있는 상품이 없어요 (${unk.length}개 모두 모르겠음)` : "이 기간의 결과가 이미 나왔어요"));
+    if (hz === "1w" || hz === "1m") sum.append(el("small", "fu-muted", `${hz === "1w" ? "1주일" : "한 달"} 뒤 방향은 지난 기록으로 시험해 보니 동전 던지기와 같아서 억지로 말하지 않아요. 대신 움직일 범위, AI 가 본 올리는 쪽·내리는 쪽 이유, 비슷했던 때의 기록을 보여 줘요.`));
+    if (ev.length) sum.append(el("small", null, `🗓 그 사이 큰 일정: ${ev.join(" · ")}`));
+    out.push(sum);
+    for (const [g, t, sub] of [[dir, "🎯 방향이 보이는 상품", "확률이 높은 순"], [unk, "🤷 방향은 모르겠음", "비슷한 때 한쪽으로 더 기운 기록이 있는 순"], [fin, "✅ 결과가 나온 것", "오늘 장이 끝났어요"]]) {
+      if (!g.length) continue;
+      const box = el("div", "fl-tl"); for (const p of g) box.append(timeRow(p)); out.push(secH(t, sub), box);
+    }
+    out.push(el("p", "fu-legend", "집값은 3개월 단위로만 예측해서 [상품 목록]의 🏠 집값에 있어요."));
+    return out;
+  }
+  function timeRow(p) {
+    const f = p.f[hz], a = el("article", `fl-t ${f.hold ? "hold" : f.call}`), h = el("div", "fu-ch"), x = nowOf(p);
+    const nm = el("span", "fl-nm"); nm.append(el("b", null, `${p.cart ? "🛒 " : ""}${p.name}`), nowEl(p));
+    h.append(nm, el("span", `fl-badge ${f.hold ? "hold" : f.call}`, f.hold ? "🤷 모르겠음" : dirTxt(f))); a.append(h);
+    if (f.done && f.real) { const m = moveOf(p.baseV, f.real.v, p.unit), r = el("p", "fl-r"); r.append(`${mdw(f.due)} 결과: `, el("b", cls(m), moveTxt(m, p.unit)), ` (${val(p.baseV, p.unit)} → ${val(f.real.v, p.unit)})`); a.append(r); }
+    else if (f.done) a.append(el("p", "fl-r", `${mdw(f.due)} 결과 값을 기다리는 중이에요.`));
+    else if (f.range != null && p.baseV != null) {
+      const [lo, hi] = FCR.rangeOf(p.baseV, f.range, p.unit), w = el("div", "fl-range"), at = v => `${Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100))}%`;
+      const b = el("div", "fl-bar"), i = el("i", "base"); i.style.left = at(p.baseV); b.append(i); if (p.after.length) { const n = el("i", "now"); n.style.left = at(x.v); n.title = "지금 값"; b.append(n); }
+      w.append(el("span", null, val(lo, p.unit)), b, el("span", null, val(hi, p.unit))); a.append(w, el("small", "fu-muted", `${mdw(f.due)}에 10번 중 8번은 이 사이 (${FCR.rangeTxt(f.range, p.unit)})`));
+    }
+    if (f.reason) { const r = el("div", "fl-ai"); r.append(el("b", null, "🤖 AI 분석"), el("p", null, f.reason)); if (f.flip) r.append(el("p", "fu-muted", `${f.hold ? "👀 이걸 보세요" : "↩ 이러면 틀려요"}: ${f.flip}`)); a.append(r); }
+    if (f.past) { const r = el("p", "fl-past"); r.append("📊 ", el("b", null, leanTxt(f.past)), ` — ${pastTxt(f.past, p.unit)}`); a.append(r); }
+    if (!f.hold && f.proof?.hit) a.append(el("small", "fu-muted", `🧪 지난 시험: 이만큼 뚜렷했던 ${Number(f.proof.n).toLocaleString()}번 중 ${f.proof.hit}%가 맞았어요${f.proof.small ? "(시험 횟수 적음)" : ""}.`));
+    a.append(chartBtn(p));
+    return a;
+  }
+
   // ── 그리기 ──
   let host = null, lastW = 0;
   function drawCharts() {
@@ -245,25 +367,35 @@
     head.append(el("small", "fu-muted", `${mdw(n.day)} 아침 7시 반에 만든 예측이에요. 매일 아침 새로 만들어요.`));
     const next = ps.filter(p => p.f["1d"] && !p.coin), done = next.filter(p => p.f["1d"].done).length;
     if (n.day < today) head.append(el("p", "fu-note", "⚠ 오늘 아침 예측이 아직 없어서 지난 예측을 보여 줘요."));
-    else if (next.length && done >= next.length / 2) head.append(el("p", "fu-note", "⏰ 오늘 장 예측은 끝났어요(결과는 카드의 '실제'). 다음 거래일 방향은 밤사이 미국 시장을 본 뒤, 다음 아침 7시 반에 나와요."));
-    const sure = ps.filter(p => p.top);
-    const chips = el("div", "fu-chips");
-    for (const p of sure) {
-      const f = p.top, b = chips.appendChild(el("button", f.call, `${f.call === "up" ? "▲" : "▼"} ${p.name} ${f.prob}% · ${md(f.due)}`)); b.type = "button";
-      b.onclick = () => { const c = [...host.querySelectorAll(".fu-card")].find(x => x.dataset.pid === p.pid); c?.scrollIntoView({ block: "center", behavior: "smooth" }); c?.classList.add("flash"); setTimeout(() => c?.classList.remove("flash"), 1800); };
-    }
-    if (sure.length) head.append(el("b", "fu-sub", `🎯 앞으로 방향이 보이는 상품 ${sure.length}개`), chips);
-    parts.push(head, modelBox());
-    parts.push(el("p", "fu-legend", "그래프 읽는 법 — 왼쪽 선은 지난 값, 보라색 부채꼴은 앞으로 10번 중 8번은 그 안에서 움직일 범위, 초록 선은 예측한 뒤 실제 값이에요."));
+    else if (next.length && done >= next.length / 2) head.append(el("p", "fu-note", "⏰ 오늘 장 예측은 끝났어요(결과는 '실제'로 적혀 있어요). 다음 거래일 방향은 밤사이 미국 시장을 본 뒤, 다음 아침 7시 반에 나와요."));
+    parts.push(head);
+    const nav = el("div", "fl-nav"); nav.setAttribute("role", "tablist");
+    for (const [v, t1, t2] of VIEWS) { const b = btn(v === mode ? "on" : "", null, () => setView(v)); b.dataset.fu = v; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(v === mode)); b.append(el("b", null, t1), el("small", null, t2)); nav.append(b); }
+    parts.push(nav);
+    if (mode !== "chart") {
+      const all = [...ps, ...cartProducts(today, new Set(ps.map(p => p.pid)))].sort((a, b) => (b.top?.prob || 0) - (a.top?.prob || 0));
+      parts.push(...(mode === "list" ? listView(all) : timeView(all)), modelBox());
+    } else chartView(parts, ps, today);
+    if (N.watch?.length) { const s = el("section", "fu-sec"), ul = el("ul", "fu-watch"); for (const w of N.watch) ul.append(el("li", null, w)); s.append(secH("👀 지켜볼 것"), ul); parts.push(s); }
+    parts.push(el("small", "fu-muted", `${N.caveat ? `${N.caveat} ` : ""}확률 70% = 비슷한 날 100번 중 70번꼴로 그쪽으로 끝났다는 뜻이에요(70% 오른다는 뜻이 아니에요). 틀릴 수 있고, 사라·팔라는 뜻이 아니에요.`));
+    host.replaceChildren(...parts);
+    drawCharts();
+  }
+  function chartView(parts, ps, today) {
+    const sure = ps.filter(p => p.top), chips = el("div", "fu-chips");
+    for (const p of sure) chips.append(btn(p.top.call, `${p.top.call === "up" ? "▲" : "▼"} ${p.name} ${p.top.prob}% · ${md(p.top.due)}`, () => goChart(p.pid)));
+    if (sure.length) parts.push(el("b", "fu-sub", `🎯 앞으로 방향이 보이는 상품 ${sure.length}개`), chips);
+    parts.push(modelBox(), el("p", "fu-legend", "그래프 읽는 법 — 왼쪽 선은 지난 값, 보라색 부채꼴은 앞으로 10번 중 8번은 그 안에서 움직일 범위, 초록 선은 예측한 뒤 실제 값이에요."));
     for (const [xs, t, sub] of [[sure, "🎯 앞으로 방향이 보이는 상품", "확률이 높은 순"], [ps.filter(p => !p.top), "🤷 지금은 방향을 모르겠음 — 움직일 범위만", "뚜렷한 근거가 없으면 억지로 맞히지 않아요"]]) {
       if (!xs.length) continue;
       const g = el("div", "fu-grid"); for (const p of xs) g.append(cardOf(p, today)); parts.push(secH(t, sub), g);
     }
     for (const b of [reBox(), cartBox(today), calBox()]) if (b) parts.push(b);
-    if (N.watch?.length) { const s = el("section", "fu-sec"), ul = el("ul", "fu-watch"); for (const w of N.watch) ul.append(el("li", null, w)); s.append(secH("👀 지켜볼 것"), ul); parts.push(s); }
-    parts.push(el("small", "fu-muted", `${N.caveat ? `${N.caveat} ` : ""}확률 70% = 비슷한 날 100번 중 70번꼴로 그쪽으로 끝났다는 뜻이에요(70% 오른다는 뜻이 아니에요). 틀릴 수 있고, 사라·팔라는 뜻이 아니에요.`));
-    host.replaceChildren(...parts);
-    drawCharts();
+  }
+  function setView(v, h) {
+    if (VIEWS.some(x => x[0] === v)) { mode = v; store.set("fuView", v); }
+    if (HZS.includes(h)) { hz = h; store.set("fuHz", h); }
+    if (host && got && !host.hidden) draw();
   }
   async function load(box, force) {
     host = box;
@@ -273,7 +405,7 @@
   }
   let tm = 0;
   new ResizeObserver(() => { clearTimeout(tm); tm = setTimeout(() => { if (host && !host.hidden && host.clientWidth && Math.abs(host.clientWidth - lastW) > 4 && host.querySelector(".fu-slot")) drawCharts(); }, 150); }).observe(document.getElementById("aiFuture") || document.body);
-  globalThis.AIFUTURE = { load };
+  globalThis.AIFUTURE = { load, setView, view: () => mode };
 
   const css = document.createElement("style");
   css.textContent = `
@@ -314,6 +446,28 @@
 .fu-link { font-size: 13px; color: var(--accent); }
 .fu-crow { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 13px; } .fu-crow > b { flex: 1 1 120px; } .fu-pill { padding: 2px 9px; border-radius: 999px; border: 1px solid currentColor; font-size: 12px; font-weight: 700; } .fu-pill.hold { color: var(--muted); font-weight: 500; }
 .fu-cal, .fu-watch { margin: 0; font-size: 13px; line-height: 1.6; } .fu-cal { list-style: none; padding: 0; } .fu-cal li { display: flex; gap: 10px; padding: 4px 0; } .fu-cal b { flex: 0 0 72px; font-variant-numeric: tabular-nums; } .fu-cal a { color: var(--text); } .fu-watch { padding-left: 18px; }
+.fl-nav, .fl-times { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .fl-times { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fl-nav button, .fl-times button { display: grid; gap: 1px; padding: 8px 4px; border-radius: 11px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; text-align: center; }
+.fl-nav b, .fl-times b { font-size: 14px; } .fl-nav small, .fl-times small { font-size: 11px; color: var(--muted); }
+.fl-nav button.on { border-color: #8b5cf6; background: rgba(139, 92, 246, .2); } .fl-times button.on { background: linear-gradient(135deg, #6366f1, #8b5cf6); border-color: transparent; color: #fff; } .fl-times button.on small { color: rgba(255, 255, 255, .85); }
+.fl-kinds { display: flex; flex-wrap: wrap; gap: 6px; } .fl-kinds button { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); font-size: 13px; cursor: pointer; } .fl-kinds button.on { border-color: #8b5cf6; background: rgba(139, 92, 246, .2); font-weight: 700; }
+.fl-list { display: grid; gap: 6px; } .fl-hd, .fl-row > summary { display: grid; grid-template-columns: minmax(150px, 1.7fr) repeat(4, minmax(66px, 1fr)); gap: 4px 6px; align-items: center; } .fl-hd { padding: 0 12px 0 16px; font-size: 12px; color: var(--muted); } .fl-hd span:not(:first-child) { text-align: center; }
+.fl-row, .fl-t { border: 1px solid var(--line); border-left: 4px solid #94a3b8; border-radius: 11px; background: var(--panel); } #aiFuture :is(.fl-row, .fl-t) { color: var(--text); }
+:is(.fl-row, .fl-t).up { border-left-color: var(--up); } :is(.fl-row, .fl-t).down { border-left-color: var(--down); }
+.fl-row > summary { padding: 9px 12px; cursor: pointer; list-style: none; } .fl-row > summary::-webkit-details-marker { display: none; } .fl-row > summary:hover { background: rgba(127, 127, 127, .06); }
+.fl-nm { display: grid; gap: 1px; min-width: 0; } .fl-nm > b { font-size: 14.5px; } .fl-now { font-size: 12.5px; font-variant-numeric: tabular-nums; } .fl-now small { color: var(--muted); }
+.fl-c { display: grid; gap: 0; padding: 4px 2px; border-radius: 8px; text-align: center; font-size: 12px; background: rgba(127, 127, 127, .07); font-variant-numeric: tabular-nums; } #aiFuture .fl-c { color: var(--text); } .fl-c > b { font-size: 13.5px; } .fl-c > small { font-size: 11px; color: var(--muted); } .fl-ch { display: none; }
+.fl-c.hold > b { color: var(--muted); font-weight: 600; } .fl-c.up { background: color-mix(in srgb, var(--up) 15%, transparent); } .fl-c.down { background: color-mix(in srgb, var(--down) 15%, transparent); } .fl-c.up > b { color: var(--up); } .fl-c.down > b { color: var(--down); } .fl-c.done { opacity: .7; }
+.fl-say { grid-column: 1 / -1; font-size: 13px; line-height: 1.55; } .fl-say .fu-unk { color: var(--muted); }
+.fl-body { display: grid; gap: 6px; padding: 4px 14px 12px; border-top: 1px solid var(--line); } .fl-body > p { margin: 8px 0 0; font-size: 13.5px; line-height: 1.6; }
+.fl-go { justify-self: start; padding: 5px 12px; border-radius: 9px; border: 1px solid var(--line); background: transparent; color: var(--accent); font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.fl-sum { display: grid; gap: 5px; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); font-size: 14px; } .fl-sum small { font-size: 12.5px; line-height: 1.6; }
+.fl-tl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap: 9px; align-items: start; } .fl-t { display: grid; gap: 7px; padding: 11px 13px; min-width: 0; } .fl-t p { margin: 0; font-size: 13px; line-height: 1.6; } .fl-t .fu-ch { align-items: center; flex-wrap: nowrap; }
+.fl-badge { flex: none; padding: 4px 11px; border-radius: 999px; font-size: 13.5px; font-weight: 800; border: 1px solid currentColor; } .fl-badge.hold { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+.fl-range { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.fl-bar { position: relative; height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--fu-cone) 30%, transparent); } .fl-bar i { position: absolute; top: 50%; transform: translate(-50%, -50%); } .fl-bar i.base { width: 2px; height: 14px; background: var(--muted); } .fl-bar i.now { width: 11px; height: 11px; border-radius: 50%; background: var(--fu-real); border: 2px solid var(--panel); }
+.fl-ai { display: grid; gap: 3px; padding: 8px 10px; border-radius: 9px; background: rgba(99, 102, 241, .09); } .fl-ai > b { font-size: 12.5px; } #aiFuture .fl-ai .fu-muted { font-size: 12.5px; } #aiFuture .fl-past { font-size: 12.5px; color: var(--muted); } .fl-past b { color: var(--text); }
+@media (max-width: 600px) { .fl-hd { display: none; } .fl-row > summary { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 9px 10px; } .fl-nm { grid-column: 1 / -1; grid-template-columns: 1fr auto; align-items: baseline; gap: 8px; } .fl-ch { display: block; } .fl-t .fl-nm { grid-template-columns: 1fr; } .fl-nav b { font-size: 13px; } .fl-times b { font-size: 12.5px; } }
 html[data-theme="light"] #aiFuture { --fu-cone: #7c3aed; --fu-real: #16a34a; }
 @media (max-width: 600px) { .fu-cell { padding: 6px 2px; } .fu-cell > b { font-size: 12px; } .fu-rng { font-size: 10.5px; } .av-nav button b { font-size: 15px; } }
 `;
