@@ -11,6 +11,7 @@
   const H = 3600e3;
   const SRC = [
     { key: "brief", name: "🔮 아침 AI 예측·한마디", table: "ai_notes" },
+    { key: "newsig", name: "🧪 뉴스 신호 시험", table: "ai_notes", slot: "news" },   // 2026-12-22 — 같은 표의 slot news 만
     { key: "review", name: "🧠 틀린 예측 돌아보기", table: "ai_reviews" },
     { key: "reFc", name: "🏠 부동산 권역 예측", table: "re_ai_notes" },
     { key: "good", name: "📣 호재뉴스 AI 글", table: "re_good_notes" },
@@ -43,7 +44,7 @@
     loading = (async () => {
       const cur = monthOf(kstDay()), since = `${prevMonth(cur)}-01`;
       const parts = await Promise.all([
-        ...SRC.map(s => readAll({ t: s.table, s: "day,cost_usd", since }).then(rows => rows.map(r => ({ day: r.day, usd: Number(r.cost_usd) || 0, key: s.key }))).catch(() => [])),
+        ...SRC.map(s => readAll({ t: s.table, s: s.table === "ai_notes" ? "day,slot,cost_usd" : "day,cost_usd", since }).then(rows => rows.filter(r => s.table !== "ai_notes" || (r.cost_usd != null && (s.slot ? r.slot === s.slot : r.slot !== "news"))).map(r => ({ day: r.day, usd: Number(r.cost_usd) || 0, key: s.key }))).catch(() => [])),
         readAll({ t: "re_ai_usage", s: "day,kind,cost_usd,user_id", since }).then(rows => rows.map(r => ({ day: r.day, usd: Number(r.cost_usd) || 0, key: `k:${r.kind}`, user: r.user_id || "owner" }))).catch(() => []),
       ]);
       let fx = 0;
