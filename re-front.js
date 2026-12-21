@@ -321,14 +321,14 @@
   try {
     const header = document.querySelector("#app > header");
     if (header) {
-      btn = el("button", "rfn-open", "📋 이번 주 요약"); btn.type = "button"; btn.setAttribute("aria-expanded", "false");
+      btn = el("button", "rfn-open", "📋 이번 주 요약"); btn.type = "button"; btn.title = "이번 주 요약 · 매매 · 전세 · 월세 한눈에"; btn.setAttribute("aria-expanded", "false");
       btn.addEventListener("click", () => (panel && !panel.hidden && ftab === "sum" ? close() : open("sum")));
       const brand = header.querySelector(".brand");
       brand ? brand.after(btn) : header.prepend(btn);
-      // 요약 단추 옆 바로 가기 [매매][전세][월세]
+      // 요약 단추 옆 바로 가기는 [🔎 검색]만 — [매매][전세][월세]는 요약 창 안의 같은 탭으로(2026-12-21 화면 정리)
       mini = el("span", "rfn-mini");
-      for (const [k, t] of [["sale", "매매"], ["jeonse", "전세"], ["wolse", "월세"], ["find", "🔎 검색"]]) {
-        const b = el("button", null, t); b.type = "button"; b.dataset.t = k; b.title = k === "find" ? "지역·단지 이름으로 찾아 매매·전세·월세·영향 보기" : `${t} 한눈에 보기`;
+      for (const [k, t] of [["find", "🔎 검색"]]) {
+        const b = el("button", null, t); b.type = "button"; b.dataset.t = k; b.title = "지역·단지 이름으로 찾아 매매·전세·월세·영향 보기";
         b.addEventListener("click", () => (panel && !panel.hidden && ftab === k ? close() : open(k)));
         mini.append(b);
       }

@@ -1,10 +1,9 @@
 // 🏆 [순위] 탭 (사용자 2026-11-26 "순위 탭도 이어서" — 부동산 아이디어 2차 ⑤, 기억해 둔 다음 단계)
-// - re-impact.js 가 re-colormap.js 다음에 불러옴(real-estate.html 수정 없음). 탭 버튼·칸을 이 파일이 만들고 showTab 을 감쌈(기억 reRankTab·reRankView·reRankKind·reRankCat·reRankReg·reRankArea)
-// - [🏢 단지 순위 | 🗺 시·구 순위] 두 칸. 새로 받는 표 없음 — 이미 있는 표만 읽음
-//   ① 단지 순위(종류·지역 고르기, 30곳): 거래 많은(re_places 12개월) · 3.3㎡당 비싼 · 3.3㎡당 싼(거래 10건↑) · 신고가 많은(re_new_highs 최근 60일, 아파트)
+// - re-impact.js 가 re-colormap.js 다음에 불러옴(real-estate.html 수정 없음). 탭 버튼·칸을 이 파일이 만들고 showTab 을 감쌈(기억 reRankTab·reRankKind·reRankCat·reRankReg·reRankArea)
+// - 단지·건물 순위만. 새로 받는 표 없음 — 이미 있는 표만 읽음. 시·구 72곳 순위는 2026-12-21 화면 정리로 뺌 — 요약 창의 매매·전세·월세 탭(정렬)과 🎨 지도 색칠에 같은 것이 있음
+//   단지 순위(종류·지역 고르기, 30곳): 거래 많은(re_places 12개월) · 3.3㎡당 비싼 · 3.3㎡당 싼(거래 10건↑) · 신고가 많은(re_new_highs 최근 60일, 아파트)
 //      · 전세가율 높은(re_gap_places — 위험 쪽) · 갭 작은(re_gap_places — 전세 끼고 적은 돈, 같은 말이라 경고 함께)
 //      줄을 누르면 단지 상세, 줄 끝 ★(관심 단지 REWATCH)·🏠(집 비교 REHOMECMP) 담기
-//   ② 시·구 순위: 지도 색칠(RECOLOR.values)과 같은 계산 — 1년 가격 변화·거래 늘어남·신고가 비율·전세가율·갭·금리 내린 뒤 반응, 72곳 막대 + [🎨 지도에 칠하기]
 // - 2026-12-17 디자인 바꿈(사용자 요청): 순위 종류마다 색·큰 단추, 1~3위 메달 카드, 줄마다 1위 대비 막대. 비싼 순이면 줄마다 이유 꼬리표(re-why.js)
 // - 투자 권유가 아님(순위 = 숫자 정렬일 뿐)
 (() => {
@@ -44,11 +43,9 @@
     ratio: { label: "전세가율 높은", icon: "🛡", color: "#ef4444", note: "같은 단지·건물·크기의 12개월 신규 전세 ÷ 매매(매매 5건·전세 3건 이상) — 80% 넘으면 깡통전세 위험" },
     gap: { label: "갭 작은", icon: "🧮", color: "#14b8a6", note: "같은 단지·건물·크기의 매매 − 신규 전세(12개월 중간값, 매매 5건·전세 3건 이상), 0보다 큰 것만 — 갭이 작다 = 전세가율이 높다 = 위험과 같은 말" },
   };
-  let view = store.get("reRankView", "place"); if (!["place", "sgg"].includes(view)) view = "place";
   let kind = store.get("reRankKind", "apt"); if (!KN[kind]) kind = "apt";
   let cat = store.get("reRankCat", "trades"); if (!CATS[cat]) cat = "trades";
   let reg = store.get("reRankReg", 0); if (!REG[reg]) reg = 0;
-  let smode = store.get("reRankSgg", "price");
 
   // ── 탭·칸 ──
   const tabs = document.querySelector(".side-tabs");
@@ -80,33 +77,22 @@
   function render() {
     if (!active) return;
     const parts = [];
-    parts.push(chips([["place", "🏢 단지 순위"], ["sgg", "🗺 시·구 순위"]], view, v => { view = v; store.set("reRankView", v); render(); }, "rk-tabs"));
     const out = el("div", "rk-out"); out.id = "rkOut";
-    if (view === "place") {
-      const grid = el("div", "rk-cats");
-      for (const [k, c] of Object.entries(CATS)) { const b = el("button", k === cat ? "on" : null); b.type = "button"; b.style.setProperty("--rc", c.color); b.setAttribute("aria-pressed", String(k === cat)); b.append(el("i", null, c.icon), el("span", null, c.label)); b.addEventListener("click", () => { cat = k; store.set("reRankCat", k); render(); }); grid.append(b); }
-      parts.push(grid);
-      const row = el("div", "rk-row");
-      row.append(chips(Object.entries(KN).map(([k, n]) => [k, n]), CATS[cat].apt ? "apt" : kind, k => { kind = k; store.set("reRankKind", k); render(); }, CATS[cat].apt ? "rk-dim" : ""));
-      const sel = el("select"); sel.setAttribute("aria-label", "지역");
-      REG.forEach((r, i) => sel.append(Object.assign(el("option", null, r.label), { value: String(i) })));
-      sel.value = String(reg);
-      sel.addEventListener("change", () => { reg = Number(sel.value); store.set("reRankReg", reg); render(); });
-      row.append(sel);
-      const ttl = el("div", "rk-title"); ttl.append(el("b", null, `${CATS[cat].icon} ${CATS[cat].label} ${KN[CATS[cat].apt ? "apt" : kind]}`), el("span", null, REG[reg].label)); ttl.style.setProperty("--rc", CATS[cat].color);
-      out.style.setProperty("--rc", CATS[cat].color);
-      parts.push(row, ttl, el("p", "rk-note", CATS[cat].note), searchBox(), out);
-      pane.replaceChildren(...parts);
-      placeRank(out);
-    } else {
-      const modes = [["price", "1년 가격 변화"], ["volume", "거래 늘어남"], ["highs", "신고가 비율"], ["jeonse", "전세가율"], ["gap", "갭 (매매−전세)"], ["rate", "금리 내린 뒤 반응"]];
-      if (!modes.some(m => m[0] === smode)) smode = "price";
-      parts.push(chips(modes, smode, m => { smode = m; store.set("reRankSgg", m); render(); }));
-      if (["price", "volume", "jeonse", "gap"].includes(smode)) parts.push(chips(Object.entries(KN).map(([k, n]) => [k, n]), kind, k => { kind = k; store.set("reRankKind", k); render(); }));
-      parts.push(out);
-      pane.replaceChildren(...parts);
-      sggRank(out);
-    }
+    const grid = el("div", "rk-cats");
+    for (const [k, c] of Object.entries(CATS)) { const b = el("button", k === cat ? "on" : null); b.type = "button"; b.style.setProperty("--rc", c.color); b.setAttribute("aria-pressed", String(k === cat)); b.append(el("i", null, c.icon), el("span", null, c.label)); b.addEventListener("click", () => { cat = k; store.set("reRankCat", k); render(); }); grid.append(b); }
+    parts.push(grid);
+    const row = el("div", "rk-row");
+    row.append(chips(Object.entries(KN).map(([k, n]) => [k, n]), CATS[cat].apt ? "apt" : kind, k => { kind = k; store.set("reRankKind", k); render(); }, CATS[cat].apt ? "rk-dim" : ""));
+    const sel = el("select"); sel.setAttribute("aria-label", "지역");
+    REG.forEach((r, i) => sel.append(Object.assign(el("option", null, r.label), { value: String(i) })));
+    sel.value = String(reg);
+    sel.addEventListener("change", () => { reg = Number(sel.value); store.set("reRankReg", reg); render(); });
+    row.append(sel);
+    const ttl = el("div", "rk-title"); ttl.append(el("b", null, `${CATS[cat].icon} ${CATS[cat].label} ${KN[CATS[cat].apt ? "apt" : kind]}`), el("span", null, REG[reg].label)); ttl.style.setProperty("--rc", CATS[cat].color);
+    out.style.setProperty("--rc", CATS[cat].color);
+    parts.push(row, ttl, el("p", "rk-note", CATS[cat].note), searchBox(), out);
+    pane.replaceChildren(...parts);
+    placeRank(out);
   }
   const placeKey = r => `${r.kind}|${r.sgg_cd}|${r.umd_nm}|${r.place_key}`;
   function actions(p) {
@@ -346,42 +332,13 @@
       if (alive() && cat !== "ratio" && cat !== "gap") out.append(el("p", "rk-note", "순위는 숫자를 정렬한 것일 뿐이에요. 투자 권유가 아니에요."));
     } catch (e) { if (alive()) out.replaceChildren(el("p", "rk-warn", `불러오지 못했어요: ${e.message || e}`)); }
   }
-  async function sggRank(out) {
-    const my = ++seq;
-    out.replaceChildren(el("p", "rk-note", "불러오는 중…"));
-    if (!globalThis.RECOLOR?.values) { out.replaceChildren(el("p", "rk-note", "지도 색칠 기능이 아직 준비되지 않았어요. 잠시 뒤 다시 눌러 주세요.")); return; }
-    try {
-      const res = await RECOLOR.values(smode, kind, { budget: 0 });
-      if (my !== seq) return;
-      const pct = smode === "highs" || smode === "jeonse";
-      const fmt = v => (smode === "gap" ? eok(v * 10000) : pct ? `${Math.round(v)}%` : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}${smode === "rate" ? "%p" : "%"}`);
-      const rows = [...res.map].map(([code, x]) => ({ code, ...x })).sort((a, b) => (smode === "gap" ? a.v - b.v : b.v - a.v));
-      if (!rows.length) { out.replaceChildren(el("p", "rk-note", "아직 자료가 없어요.")); return; }
-      const max = Math.max(...rows.map(r => Math.abs(r.v))) || 1;
-      const head = el("div", "rk-sgghead");
-      const go = el("button", "rk-go", "🎨 지도에 칠하기"); go.type = "button";
-      go.addEventListener("click", () => { try { RECOLOR.setMode(smode, kind); } catch { /* 색칠만 */ } });
-      head.append(el("small", "rk-note", `${res.basis} · ${rows.length}곳${smode === "gap" ? " · 갭이 작은 순" : " · 높은 순"}`), go);
-      const ol = el("ol", "rk-list rk-sgg");
-      rows.forEach((r, i) => {
-        const li = el("li"), b = el("button", `rk-item${r.thin ? " thin" : ""}`); b.type = "button"; b.title = r.sub || "";
-        const bar = el("span", "rk-bar"); const f = el("i"); f.style.width = `${Math.max(3, Math.abs(r.v) / max * 100)}%`; f.classList.add(r.v < 0 ? "neg" : "pos"); bar.append(f);
-        const l = el("span", "rk-l"); l.append(el("b", null, sggName(r.code)), el("small", null, r.sub || ""));
-        b.append(el("span", "rk-n", i < 3 ? ["🥇", "🥈", "🥉"][i] : String(i + 1)), l, bar, el("span", `rk-v ${smode === "price" || smode === "volume" || smode === "rate" ? (r.v < 0 ? "neg" : "pos") : ""}`, fmt(r.v)));
-        b.addEventListener("click", () => { try { showTab("list"); pickSgg("list", r.code); } catch { /* 이동만 */ } });
-        li.append(b); ol.append(li);
-      });
-      out.replaceChildren(head, ol, el("p", "rk-note", "흐린 줄 = 표본이 적어 흔들릴 수 있는 곳. 시·구를 누르면 목록·지도가 그곳으로 가요. 투자 권유가 아니에요."));
-    } catch (e) { if (my === seq) out.replaceChildren(el("p", "rk-warn", `불러오지 못했어요: ${e.message || e}`)); }
-  }
-
   try {
     if (store.get("reRankTab", 0) && !new URLSearchParams(location.search).get("sgg")) {
       let n = 0;
       const t = setInterval(() => { if (++n > 120) return clearInterval(t); if (document.getElementById("app")?.hidden) return; clearInterval(t); showTab("rank"); }, 500);
     }
   } catch { /* 기억 없음 */ }
-  globalThis.RERANK = { render, set(o = {}) { if (o.view) view = o.view; if (o.cat) cat = o.cat; if (o.kind) kind = o.kind; if (o.reg != null) reg = o.reg; if (o.smode) smode = o.smode; render(); } };
+  globalThis.RERANK = { render, set(o = {}) { if (o.cat) cat = o.cat; if (o.kind) kind = o.kind; if (o.reg != null) reg = o.reg; render(); } };
 
   const css = document.createElement("style");
   css.textContent = `
@@ -390,8 +347,6 @@
 .rk-chips button { font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); cursor: pointer; }
 .rk-chips button.on { border-color: var(--accent, #6366f1); color: var(--text); font-weight: 800; background: color-mix(in srgb, var(--accent, #6366f1) 26%, var(--panel-2)); }
 .rk-chips.rk-dim { opacity: .45; pointer-events: none; }
-.rk-chips.rk-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
-.rk-tabs button { border: 0; border-radius: 9px; font-size: 15px; padding: 9px; background: none; } .rk-tabs button.on { background: var(--accent, #6366f1); color: #fff; } html:not([data-theme="light"]) .rk-tabs button.on { color: #0b0f17; }
 .rk-cats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .rk-cats button { font: inherit; display: grid; justify-items: center; gap: 4px; padding: 10px 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; font-size: 13px; font-weight: 600; }
 .rk-cats i { font-style: normal; font-size: 21px; line-height: 1; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--rc) 22%, transparent); }
@@ -421,12 +376,6 @@
 .rk-found .rk-rank { font-size: 13.5px; color: var(--rc, var(--accent)); white-space: nowrap; } .rk-found .rk-item { grid-template-columns: 52px minmax(0, 1fr) auto; }
 .rk-of { grid-column: 2 / -1; font-size: 12px; color: var(--muted); }
 .rk-place li.rk-hit { outline: 3px solid var(--rc, var(--accent)); outline-offset: 1px; }
-.rk-sgghead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-.rk-go { font: inherit; font-size: 13px; font-weight: 800; padding: 6px 14px; border-radius: 999px; border: 0; background: #f59e0b; color: #1f1300; cursor: pointer; }
-.rk-sgg .rk-item { grid-template-columns: 34px minmax(0, 1fr) minmax(60px, 26%) auto; padding: 8px 4px 8px 10px; } .rk-sgg li { border-radius: 10px; }
-.rk-bar { height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--text) 8%, transparent); overflow: hidden; }
-.rk-bar i { display: block; height: 100%; border-radius: 5px; } .rk-bar i.pos { background: var(--up, #ef4444); } .rk-bar i.neg { background: var(--down, #3b82f6); }
-.rk-sgg .rk-v { min-width: 62px; font-weight: 800; font-size: 16px; } .rk-v.pos { color: var(--up); } .rk-v.neg { color: var(--down); }
 @media (max-width: 600px) { .rk { padding: 10px 10px 20px; } .rk-cats { grid-template-columns: repeat(3, 1fr); } .rk-item { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 2px 7px; padding-left: 7px; } .rk-v b, .rk-place li.top .rk-v b { font-size: 15.5px; } .rk-place li.top .rk-l > b { font-size: 15.5px; } .rk-v small { font-size: 11px; } .rk-sgg .rk-item { grid-template-columns: 28px minmax(0, 1fr) 54px auto; } .wy-tag { white-space: normal; } }`;
   document.head.append(css);
 })();

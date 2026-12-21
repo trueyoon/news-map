@@ -1,5 +1,6 @@
 // 부동산 페이지 [집 비교] 탭 (사용자 2026-11-24 "재산 조건에 상관없이, 내가 선택한 집과 집을 비교하는 탭 — 예: 안양 집과 용인 집")
-// - [내 집 찾기]의 ⚖️ 매물 비교(현재 조건으로 필요한 내 돈까지 계산)와 따로: 돈 계산 없이 집 자체만 최대 5개 나란히
+// - 2026-12-21 화면 정리: [내 집 찾기] 안에 있던 ⚖️ 매물 비교를 여기로 합침(집 비교는 이 탭 하나). 담아 둔 집은 이어받음(5개가 넘으면 칩으로 — reHomeCmpLeft, 옛 기억 reFinderBasket 은 안 지움).
+//   [내 집 찾기]에 보유 현금을 넣어 두었으면 '필요한 내 돈·여유/부족·월 상환'도 같이(REFINDER.moneyOf, 이 브라우저에서만 계산) + ⚖️ AI 비교(원할 때만, REFINDER.compare)
 // - 담기: 지역(시·구)·동·종류로 고르거나 이름으로 찾기 / 단지·건물 상세 화면의 "☆ 집 비교에 담기" / 이 탭에서 지도의 동을 누르면 그 동의 집 목록
 // - 집마다 비교 크기 = 그 집에서 최근 12개월 가장 많이 거래된 크기(크기 단추로 바꿀 수 있음). 다른 크기 거래는 섞지 않음(내 집 찾기·AI 와 같은 크기 규칙)
 // - 표: 위치·권역·준공·규모·예상 가격(A 대비 %)·3.3㎡당·1년 변화·3년 최고 분기 대비·거래·해제·마지막 거래·신규 전세·전세가율·그 지역(시·구) 흐름·권역 AI 예측
@@ -16,6 +17,18 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 기억 없음 */ } },
   };
   let list = store.get("reHomeCmp", []);
+  // 옛 [매물 비교]에 담아 둔 집 이어받기(처음 한 번)
+  let left = store.get("reHomeCmpLeft", null);
+  if (!Array.isArray(left)) {
+    left = [];
+    const key = p => `${p.kind}|${p.sgg_cd}|${p.umd_nm}|${p.place_key}`, old = store.get("reFinderBasket", []);
+    for (const p of Array.isArray(old) ? old : []) {
+      if (!p?.place_key || list.some(x => key(x) === key(p))) continue;
+      const q = { kind: p.kind, sgg_cd: p.sgg_cd, umd_nm: p.umd_nm, place_key: p.place_key, name: p.name || null, build_year: p.build_year ?? null, pyeong_12m: p.pyeong_12m ?? null, trades_12m: p.trades_12m ?? null, ...(p.areaSet && p.area ? { area: p.area } : {}) };
+      (list.length < MAX ? list : left).push(q);
+    }
+    store.set("reHomeCmpLeft", left); store.set("reHomeCmp", list);
+  }
   let kinds = store.get("reHomeCmpKinds", ["apt", "villa", "offi"]).filter(k => KIND[k]);
   if (!kinds.length) kinds = ["apt"];
   const num = v => { const n = Number(String(v ?? "").replace(/[, ]/g, "")); return Number.isFinite(n) ? n : 0; };
@@ -94,8 +107,7 @@
           const sync = () => { const inL = list.some(x => keyOf(x) === keyOf(p)); b.textContent = inL ? `🏠 집 비교에 담음 ${list.length}/${MAX} (빼기)` : `🏠 집 비교에 담기 ${list.length}/${MAX}`; b.classList.toggle("on", inL); go.hidden = !list.length; };
           b.addEventListener("click", () => { toggle(p); sync(); });
           sync();
-          const after = [...box.querySelectorAll(".rf-add, .rf-ai-detail")].filter(x => !x.classList.contains("rf-ai-detail")).at(-1) || sub;
-          after.after(b, go);
+          (box.querySelector(".rf-ai-btn") || sub).after(b, go);
         }
       } catch (e) { console.warn("re-homecmp", e); }
       return r;
@@ -108,6 +120,7 @@
       if (list.length >= MAX) { alert(`집 비교는 최대 ${MAX}개까지예요. 담은 집 하나를 먼저 빼 주세요.`); return false; }
       list.push({ kind: p.kind, sgg_cd: p.sgg_cd, umd_nm: p.umd_nm, place_key: p.place_key, name: p.name || null, build_year: p.build_year ?? null, pyeong_12m: p.pyeong_12m ?? null, trades_12m: p.trades_12m ?? null });
     }
+    if (left.some(x => keyOf(x) === keyOf(p))) { left = left.filter(x => keyOf(x) !== keyOf(p)); store.set("reHomeCmpLeft", left); }
     store.set("reHomeCmp", list);
     if (active) render();
     return true;
@@ -117,13 +130,33 @@
   const aiBox = el("div", "rf-ai"); aiBox.id = "hcAi";
   function render() {
     if (!active) return;
-    const parts = [el("p", "rf-note", `재산·대출 조건과 상관없이, 고른 집끼리(최대 ${MAX}개) 나란히 비교해요. 서로 다른 지역(예: 안양 집과 용인 집)도 돼요. 숫자는 국토부 실거래·신규 전세·건축물대장으로 바로 계산해요(무료). 투자 자문이 아니에요.`)];
+    const parts = [el("p", "rf-note", `고른 집끼리(최대 ${MAX}개) 나란히 비교해요. 서로 다른 지역(예: 안양 집과 용인 집)도 돼요. 숫자는 국토부 실거래·신규 전세·건축물대장으로 바로 계산해요(무료). 투자 자문이 아니에요.`)];
     parts.push(pickBox());
     const nb = el("div", "rf-cmpnum"); nb.id = "hcNum";
-    parts.push(nb, aiBox);
+    parts.push(condLine(), nb, aiCompareBox(), aiBox);
     pane.replaceChildren(...parts);
     if (res) drawRes();
     fill();
+  }
+  /** 현재 조건 한 줄 — 넣어 두었으면 '필요한 내 돈'도 비교에 나오고, 아니면 집만 비교 */
+  function condLine() {
+    const c = F()?.condInfo?.(), d = el("div", "rf-curcond hc-cond");
+    d.append(el("b", null, "🧑 현재 조건 "), c?.has ? `${c.text} — 집마다 필요한 내 돈도 계산했어요 ` : "안 넣음 — 보유 현금을 넣으면 집마다 필요한 내 돈·부족한 돈도 같이 보여요 ");
+    if (F()?.openCond) { const b = el("button", "rf-x", c?.has ? "바꾸기" : "조건 넣기"); b.type = "button"; b.addEventListener("click", () => F().openCond()); d.append(b); }
+    return d;
+  }
+  function aiCompareBox() {
+    const box = el("div", "rf-box hc-aibox"), out = el("div", "rf-ai"); out.id = "rfCmp";
+    box.append(el("div", "rf-h", "⚖️ AI 비교 (원할 때만)"));
+    const has = !!F()?.condInfo?.().has;
+    if (list.length >= 2 && has) {
+      const b = el("button", "rf-go", `담은 집 ${list.length}개 AI 비교 (약 $0.15)`); b.type = "button"; b.addEventListener("click", () => F().compare());
+      box.append(b, el("p", "rf-note", "AI 에는 이 브라우저가 계산한 숫자(집마다 필요한 내 돈·여유·월 상환·소득 대비 %)와 목적·중요하게 보는 것만 보내요. 보유 현금·소득 자체는 보내지 않고, 결과는 이 브라우저에만 남아요."));
+    } else box.append(el("p", "rf-note", list.length < 2 ? "2개 이상 담으면 내 조건에 얼마나 맞는지 AI 가 견줘 드려요." : "AI 비교는 내 조건에 얼마나 맞는지 보는 거라, 위 '조건 넣기'에서 보유 현금을 먼저 넣어 주세요."));
+    const last = F()?.lastCompare?.();
+    if (last?.r) F().drawCompare(last, out);
+    box.append(out);
+    return box;
   }
   function pickBox() {
     const box = el("div", "rf-box");
@@ -138,6 +171,12 @@
       });
       if (list.length > 1) { const all = el("button", "rf-ball", "모두 빼기"); all.type = "button"; all.addEventListener("click", () => { if (!confirm(`담은 집 ${list.length}개를 모두 뺄까요?`)) return; list.splice(0); store.set("reHomeCmp", list); render(); }); bk.append(all); }
       box.append(bk);
+    }
+    if (left.length) {                                       // 옛 [매물 비교]에 담았지만 5개가 넘어 못 옮긴 집
+      const lf = el("div", "rf-bchips hc-left"); lf.append(el("small", "rf-note", "예전 '매물 비교'에 담았던 집:"));
+      for (const p of left) { const b = el("button", "rf-add", `＋ ${placeName(p)}`); b.type = "button"; b.addEventListener("click", () => { if (toggle(p) && p.area) { const x = list.find(y => keyOf(y) === keyOf(p)); if (x) { x.area = p.area; store.set("reHomeCmp", list); render(); } } }); lf.append(b); }
+      const no = el("button", "rf-x", "안 담을래요"); no.type = "button"; no.addEventListener("click", () => { left = []; store.set("reHomeCmpLeft", left); render(); });
+      lf.append(no); box.append(lf);
     }
     const kc = el("div", "rf-chips");
     for (const k of ["apt", "villa", "offi"]) {
@@ -275,7 +314,7 @@
     return { A, sz, ppy12, chg: ppy12 && ppyPrev ? (ppy12 / ppyPrev - 1) * 100 : null, fromPeak: ppy12 && peak ? (ppy12 / peak - 1) * 100 : null,
       price, priceBasis: nearMed != null ? `이 크기 거래 ${near.length}건 중간값` : "3.3㎡당 × 면적 추정", n12: y1.length, nSize12: near.length, lastSize: nearAll[0] || null,
       cx12: d.trades.filter(t => t.canceled && t.deal_date >= d12).length, last: ok[0] || null, jeonse, jn: jn.length,
-      ratio: jeonse && price ? jeonse / price * 100 : null, quarters, zone, bld: d.bld, built: d.place?.build_year ?? p.build_year ?? null };
+      ratio: jeonse && price ? jeonse / price * 100 : null, m: F()?.moneyOf?.(price, jeonse) || {}, quarters, zone, bld: d.bld, built: d.place?.build_year ?? p.build_year ?? null };
   }
   // 권역 AI 예측(있으면)
   const forecasts = {};
@@ -285,6 +324,10 @@
       if (!n.error && n.data?.[0]) { const f = await db.from("re_forecasts").select("zone,call,prob").eq("day", n.data[0].day); for (const x of f.data || []) forecasts[x.zone] = x; }
     } catch { /* 없어도 됨 */ }
   })();
+
+  // AI 비교에 보낼 집: 지금 표에서 보고 있는 크기로
+  const sizeUsed = new Map();
+  const forAi = () => list.map(p => ({ ...p, area: sizeUsed.get(keyOf(p)) || p.area || 84, areaFromCard: true }));
 
   let seq = 0;
   async function fill() {
@@ -300,6 +343,7 @@
     const b = document.getElementById("hcNum");
     if (!b) return;
     const ms = items.map((p, i) => metrics(p, ds[i]));
+    items.forEach((p, i) => sizeUsed.set(keyOf(p), ms[i].A));
     b.replaceChildren(priceCards(items, ms, ds), table(items, ms, areas), chart(items, ms),
       el("p", "rf-note", "예상 가격 = 최근 12개월 그 집의 같은 크기 거래(3건 이상)를 비교 크기로 맞춘 중간값, 모자라면 3.3㎡당 중간값 × 면적. 신규 전세도 같은 크기. 그 지역 흐름은 시·구 전체(같은 종류)의 ㎡당 중간값 — 이번·지난달은 신고가 덜 모여 뺐어요. 층·향·상태·실제 매물가는 다를 수 있어요."));
   }
@@ -340,6 +384,7 @@
         big("sale", "🏠 예상 매매가", m.price, `${vs(m.price, ms[0].price) || m.priceBasis}${i && Math.abs(m.A - ms[0].A) > 5 ? " · 크기 다름" : ""}`),
         big("jeon", "🔑 전세가 (신규)", m.jeonse, m.jeonse ? `${m.jn}건 중간값${vs(m.jeonse, ms[0].jeonse) ? ` · ${vs(m.jeonse, ms[0].jeonse)}` : ""}` : "전세 기록 없음"),
         el("div", "hc-pc-sub", `평당 ${won(m.ppy12)} · 전세가율 ${m.ratio != null ? `${Math.round(m.ratio)}%` : "–"} · 갭 ${m.price && m.jeonse ? won(m.price - m.jeonse) : "–"}`));
+      if (m.m.margin != null) c.append(el("div", m.m.margin >= 0 ? "rp-ok" : "rp-bad", m.m.margin >= 0 ? `✓ 내 조건으로 여유 ${won(m.m.margin)}` : `✗ 내 조건으로 ${won(-m.m.margin)} 부족`));
       if (m.ratio >= 80) c.append(el("div", "hc-pc-warn", "⚠ 전세가율 80%↑ — 깡통전세 주의"));
       c.append(recBox);
       grid.append(c);
@@ -395,6 +440,12 @@
     row("이 크기 마지막 거래", (p, m) => (m.lastSize ? `${won(m.lastSize.price)} · ${Math.round(Number(m.lastSize.excl_area))}㎡(${pyOf(p.kind, Number(m.lastSize.excl_area))}) · ${m.lastSize.deal_date.slice(2).replaceAll("-", ".")}` : "–"));
     row("갭 (매매 − 전세)", (p, m) => (m.price && m.jeonse ? (() => { const g = m.price - m.jeonse, s = el("span", g <= 0 ? "rf-bad" : null, won(g)); if (m.ratio >= 80) s.append(el("small", "rf-bad", " 전세가율 80%↑ 위험")); return s; })() : "–"), "rf-strong");
     row("전세가율", (p, m) => (m.ratio != null ? `${Math.round(m.ratio)}%` : "–"));
+    const cond = F()?.condInfo?.();
+    if (cond?.has) {
+      row(cond.purpose === "jeonse" ? "🧑 필요한 내 돈 (보증금 − 대출)" : cond.purpose === "gap" ? "🧑 필요한 내 돈 (매매 − 전세 + 비용)" : "🧑 필요한 내 돈 (비용 포함)", (p, m) => won(m.m.need), "rf-strong");
+      row("여유 / 부족", (p, m) => { const v = m.m.margin; return v == null ? "–" : el("span", v >= 0 ? "rf-ok" : "rf-bad", v >= 0 ? `✓ 여유 ${won(v)}` : `✗ ${won(-v)} 부족`); });
+      if (cond.purpose === "live") row("대출 · 월 상환 (소득 대비)", (p, m) => (m.m.loan != null ? `${won(m.m.loan)} · 월 ${won(m.m.monthly)}${m.m.ratio != null ? ` (${Math.round(m.m.ratio)}%)` : ""}` : "–"));
+    }
     row("그 지역 흐름 (시·구, 같은 종류)", (p, m, i) => {
       const a = areas[i];
       if (!a) return "–";
@@ -441,7 +492,7 @@
       const t = setInterval(() => { if (++n > 120) return clearInterval(t); if (document.getElementById("app")?.hidden) return; clearInterval(t); showTab("homecmp"); }, 500);
     }
   } catch { /* 기억 없음 */ }
-  globalThis.REHOMECMP = { get list() { return list; }, toggle, render, metrics, sizeOf };
+  globalThis.REHOMECMP = { get list() { return list; }, forAi, toggle, render, metrics, sizeOf };
 
   const css = document.createElement("style");
   css.textContent = `
@@ -450,6 +501,7 @@
 .hc-list { max-height: 320px; overflow-y: auto; }
 .hc-list .rf-link { font-weight: 700; font-size: 12.5px; }
 .hc-size { display: grid; gap: 3px; }
+.hc-cond { border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; } .hc-left { gap: 6px; }
 .hc-price { --gold: #eab308; --gold-ink: #facc15; --jc: #2dd4bf; border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--line)); border-radius: 12px; padding: 10px 12px; background: color-mix(in srgb, var(--gold) 5%, transparent); }
 .rf-cmp-num { --gold: #eab308; --gold-ink: #facc15; --jc: #2dd4bf; }
 html[data-theme=light] .hc-price, html[data-theme=light] .rf-cmp-num { --gold: #ca8a04; --gold-ink: #a16207; --jc: #0f766e; }

@@ -172,6 +172,6 @@
 .rp-tag { font-size: 11px; color: var(--muted); } .rp-tag.cheap { color: #22c55e; font-weight: 700; } .rp-tag.dear { color: #f59e0b; }
 .rp-add { font: inherit; font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; } .rp-add.on { border-color: #22c55e; color: #22c55e; }
 .rp-link { justify-self: start; font: inherit; font-size: 12px; font-weight: 700; background: none; border: 0; padding: 0; color: var(--accent, #6366f1); cursor: pointer; }
-@media (max-width: 600px) { .rp-t th, .rp-t td { white-space: normal; word-break: keep-all; padding: 4px 3px; } }   /* 휴대폰 폭을 넘쳐 페이지가 작아지던 것(2026-12-17) */`;
+.rp-t th, .rp-t td { white-space: normal; word-break: keep-all; } @media (max-width: 600px) { .rp-t th, .rp-t td { padding: 4px 3px; } }   /* 휴대폰 폭을 넘쳐 페이지가 작아지던 것(2026-12-17) */`;
   document.head.append(css);
 })();
