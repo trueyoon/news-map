@@ -156,7 +156,7 @@
     if (!mapEl) { if (tries < 120) setTimeout(() => watchPopups(tries + 1), 500); return; }
     new MutationObserver(() => { clearTimeout(tp); tp = setTimeout(() => load().then(decoratePopups).catch(() => {}), 300); }).observe(mapEl, { childList: true, subtree: true });
   })();
-  globalThis.LIVEQ = { load, get: c => live?.get(c) };
+  globalThis.LIVEQ = { load, get: c => live?.get(c), tradeInfo };
 
   const css = document.createElement("style");
   css.textContent = `

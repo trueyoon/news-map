@@ -43,7 +43,8 @@
     // ── 뉴스 지도: AI·비교 ──
     { id: "n-forecast", name: "AI 예측", where: `${N} 위쪽 [🔮 예측]`, say: "내일 코스피 예측, 시세 전망", go: { press: "#aiFcBtn", sel: "#aiFc" } },
     { id: "n-score", name: "AI 예측 성적표", where: `${N} 위쪽 [🎯 성적]`, say: "적중률, 맞힌 비율", go: { press: "#aiScoreBtn", sel: "#aiScore" } },
-    { id: "n-verdict", name: "AI 판단 결과", where: `${N} [AI 판단 결과] 탭`, say: "예측이 맞았는지 하나씩 확인, 왜 틀렸는지", go: { tab: "reflect", sel: "#aiVerdict" } },
+    { id: "n-verdict", name: "AI 예측 결과", where: `${N} [AI 판단 결과] 탭 안의 [AI 예측 결과]`, say: "예측이 맞았는지 하나씩 확인, 왜 틀렸는지, AI 판단 결과", go: { tab: "reflect", vd: "result", sel: "#aiVerdict" } },
+    { id: "n-future", name: "향후 예측", where: `${N} [AI 판단 결과] 탭 안의 [향후 예측]`, say: "앞으로의 방향·확률, 움직일 범위 그래프, 예측 모델 설명, 다가오는 일정(FOMC·금리 결정)", go: { tab: "reflect", vd: "future", sel: "#aiFuture" } },
     { id: "n-compare", name: "상품 비교", where: `${N} [비교] 탭`, say: "코스피와 금 비교, 수익률 비교 그래프, AI 해석", go: { tab: "compare", sel: "#tabCompare" } },
     { id: "n-cart", name: "상품담기 및 비교", where: `${N} [상품담기 및 비교] 탭`, say: "장바구니, 종목 담기, 담은 상품 AI 분석", go: { tab: "cart", sel: "#tabCart" } },
     { id: "n-theme", name: "밝은 화면·어두운 화면", where: "두 페이지 모두 맨 위 오른쪽 [☀ 밝게] / [🌙 어둡게]", say: "다크 모드, 화면 색 바꾸기", go: { sel: "#themeBtn" } },
