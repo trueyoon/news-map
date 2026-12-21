@@ -51,6 +51,7 @@
     { id: "n-cart", name: "상품담기 및 비교", where: `${N} [상품담기 및 비교] 탭`, say: "장바구니, 종목 담기, 담은 상품 AI 분석", go: { tab: "cart", sel: "#tabCart" } },
     { id: "n-theme", name: "밝은 화면·어두운 화면", where: "두 페이지 모두 맨 위 오른쪽 [☀ 밝게] / [🌙 어둡게]", say: "다크 모드, 화면 색 바꾸기", go: { sel: "#themeBtn" } },
     { id: "n-members", name: "회원 관리", where: `${N} 맨 위 [👥 회원]`, say: "가입 신청 승인, 회원 정지", owner: true, go: { sel: "#adminLink" } },
+    { id: "n-health", name: "사이트 상태", where: `${N} 맨 위 [💰 AI 비용] 창 맨 아래 '사이트 상태' 줄의 [자세히](고장이 있으면 맨 위에 빨간 단추)`, say: "고장 난 곳, 멈춘 자료, 마지막 백업", owner: true, go: { press: "#aiCostBtn", sel: "#aiCost .hl-line" } },
     { id: "n-aicost", name: "AI 비용 계기판", where: `${N} 맨 위 [💰 AI 비용]`, say: "이번 달 AI 요금, 한도", owner: true, go: { press: "#aiCostBtn", sel: "#aiCost" } },
     { id: "q-saved", name: "저장한 쿼카 답", where: "쿼카 창 맨 위 [⭐ 저장한 답]", say: "저장해 둔 대화, 예전 답", go: { saved: true } },
     // ── 부동산: 요약 창 ──
@@ -75,6 +76,7 @@
     { id: "r-homecmp", name: "집 비교", where: `${R} [집 비교] 탭`, say: "두 아파트 비교, 안양 집과 용인 집", go: { tab: "homecmp", sel: "[data-tab=homecmp]" } },
     { id: "r-good", name: "전체 호재뉴스", where: `${R} [호재뉴스] 탭 → [📣 전체 호재]`, say: "개발 호재, GTX, 재건축 호재 지역, 지금 뜨는 곳", go: { tab: "good", gn: "all", sel: "#pane-good .gn-grid" } },
     { id: "r-goodmine", name: "내 지역 호재", where: `${R} [호재뉴스] 탭 → [📍 내 지역 호재]`, say: "내가 고른 구·시의 호재 소식만, 교통·개발·재건축·생활 편의, 지역 더하기·빼기", go: { tab: "good", gn: "mine", sel: "#pane-good .ga-mine" } },
+    { id: "r-health", name: "사이트 상태", where: `${R} 맨 위 [💰 AI 비용] 창 맨 아래 '사이트 상태' 줄의 [자세히]`, say: "고장 난 곳, 멈춘 자료, 마지막 백업", owner: true, go: { press: "#aiCostBtn", sel: "#aiCost .hl-line" } },
     { id: "r-aicost", name: "AI 비용 계기판", where: `${R} 맨 위 [💰 AI 비용]`, say: "이번 달 AI 요금, 한도(뉴스 지도의 것과 같은 숫자)", owner: true, go: { press: "#aiCostBtn", sel: "#aiCost" } },
     { id: "r-goodset", name: "호재 지역 고르기", where: `${R} [호재뉴스] 탭 → [📍 내 지역 호재] 위쪽 [＋ 지역 고르기]`, say: "호재를 볼 지역(구 단위) 고르기·바꾸기, 최대 5곳", go: { tab: "good", gn: "set", sel: "#pane-good .ga-set" } },
     // ── 부동산: 순위 ──
