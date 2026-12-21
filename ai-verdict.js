@@ -249,7 +249,7 @@
       why.append(el("small", "av-muted av-wide", `상승 예측 ${pc(up)} 맞음 · 하락 예측 ${pc(dn)} 맞음${hi.length ? ` · 또렷한 예측만 ${pc(hi)} 맞음` : ""}`));
       sum.append(why);
     }
-    box.append(sum);
+    box.append(sum); { const o = conf !== "hold" && FCR.openBox?.(hz); if (o) box.append(o); }
 
     // 줄
     const groups = [["ai", wideOn ? "🔭 ETF 전체·지수 (화~토 아침 7시 10분, 계산식)" : "🔮 사이트 AI 예측 (매일 아침 7시 25분)"], ["cart", "🛒 [내 상품]에서 한 예측"]];
@@ -264,7 +264,7 @@
       for (const r of gx) sec.append(rowEl(r));
       box.append(sec);
     }
-    box.append(el("small", "av-muted", "읽는 법: \"▲ 상승 65%\" = 비슷한 날 100번이면 65번꼴로 올랐다는 뜻. 맞음이 곧 수익은 아니에요(아침 시작 가격에 이미 반영된 몫이 커요). 채점은 공식 종가 기준(주식·지수는 다음 영업일 오후에 들어와서 하루 늦게 채점될 수 있어요). 같은 날 여러 상품이 함께 움직이므로 하루 성적만으로 실력을 판단하긴 어려워요 — 위 '전체' 숫자와 아래 '이 성적, 믿어도 될까?'를 함께 보세요. 투자 권유가 아니에요."), trustBox(R), ...(globalThis.NEWSTEST ? [NEWSTEST.box()] : []));
+    box.append(el("small", "av-muted", "읽는 법: \"▲ 상승 65%\" = 비슷한 날 100번이면 65번꼴로 올랐다는 뜻. 맞음이 곧 수익은 아니에요(위 ⏰ 칸). 채점은 종가끼리 견준 것(주식·지수는 다음 영업일 오후에 들어와서 하루 늦게 채점될 수 있어요). 같은 날 여러 상품이 함께 움직이므로 하루 성적만으로 실력을 판단하긴 어려워요 — 위 '전체' 숫자와 아래 '이 성적, 믿어도 될까?'를 함께 보세요. 투자 권유가 아니에요."), trustBox(R), ...(globalThis.NEWSTEST ? [NEWSTEST.box()] : []));
   }
   // ── 이 성적, 믿어도 될까? ── 실력 범위 · 말한 확률 vs 실제 · 80% 범위 · 상품별(지금 고른 대표/ETF 전체, 모든 기간)
   const pct = (k, n) => (n ? Math.round(k / n * 100) : 0), hits = xs => xs.filter(r => r.outcome === 1).length;

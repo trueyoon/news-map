@@ -634,7 +634,7 @@
           if (f.flip) b.append(el("div", "ct-muted", `↩ 틀리게 되는 경우: ${f.flip}`));
           const bs = f.basis, sim = bs?.similar;
           if (sim?.n) b.append(el("small", "ct-muted", `📊 과거 ${bs.years ? `${bs.years}년` : ""}, ${bs.from || "전체 기간"}: ${sim.n}번 중 ${sim.up ?? Math.round(sim.n * sim.up_pct / 100)}번 상승(${sim.up_pct}%)${sim.median_pct != null ? `, 중간값 ${sgn(Number(sim.median_pct))}%` : ""}`));
-          else if (f.v2 && f.basis.proof?.hit) b.append(el("small", "ct-muted", `🧪 ${f.basis.proof.own ? `이 종목의 최근 1년으로 시험: 방향을 말한 ${f.basis.proof.n}번 중 ${f.basis.proof.hit}% 맞음` : `지난 시험: 이 정도로 뚜렷한 날 100번 중 ${f.basis.proof.hit}번꼴로 맞음`}`));
+          else if (f.v2 && f.basis.proof?.hit) b.append(el("small", "ct-muted", `🧪 ${f.basis.proof.own ? `이 종목의 최근 1년으로 시험: 방향을 말한 ${f.basis.proof.n}번 중 ${f.basis.proof.hit}% 맞음(종가끼리 견준 값)` : `지난 시험(종가끼리 견준 값): 이 정도로 뚜렷한 날 100번 중 ${f.basis.proof.hit}번꼴로 맞음`}`));
           else if (f.v2) { /* 모르겠음 — 근거 없음 */ }
           else if (f.anchor == null) b.append(el("small", "ct-muted", "📊 과거 통계 없음(자료가 짧거나 금리·부동산) — 확률을 낮게 잡았어요."));
           b.append(el("small", "ct-muted", `기준: ${f.base_value == null ? "그날 종가(들어오면 채움)" : f.kind === "re" ? `시·구 ㎡당 중간값 ${Math.round(Number(f.base_value)).toLocaleString()}만원` : fmtV(Number(f.base_value), f)} · ${f.kind === "re" ? String(f.base_date).slice(0, 7) : md(f.base_date)}`));

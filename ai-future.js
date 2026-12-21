@@ -15,8 +15,8 @@
   const HZS = ["1d", "3d", "1w", "1m"];
   const COIN = new Set(["BTCKRW"]);
   const WD = ["일", "월", "화", "수", "목", "금", "토"];
-  // 지난 시험 성적(서버 overnight.js 를 최근 60거래일로 다시 채점한 것, 2026-12-17) — 1주·1달은 방향을 내지 않음
-  const TESTED = { "1d": "말한 것 중 71% (해외·원자재 75%, 국내 66%)", "3d": "아주 뚜렷할 때만 — 73%", "1w": "해외·원자재가 아주 크게 움직인 날만 — 74%", "1m": "방향 안 말함(어떤 방법도 동전)" };   // 2025-07~2026-12, 안 본 날로 시험(overnight.js)
+  // 지난 시험 성적(1d·3d 는 ETF 55개로 2026-12-22 에 다시 잰 값 — fc-rules.js 의 OPEN 과 같은 시험)
+  const TESTED = { "1d": "말한 것 중 71% (해외·원자재 75%, 국내 65%)", "3d": "아주 뚜렷할 때만 — 74%", "1w": "해외·원자재가 아주 크게 움직인 날만 — 74%", "1m": "방향 안 말함(어떤 방법도 동전)" };   // 2025-07~2026-12, 안 본 날로 시험(overnight.js)
   const HNAME = { "1d": "다음 거래일", "3d": "3거래일 뒤", "1w": "1주 뒤", "1m": "1달 뒤" };
   const ZONE = { seoul_cbd: "서울 도심권", seoul_ne: "서울 동북권", seoul_nw: "서울 서북권", seoul_sw: "서울 서남권", seoul_se: "서울 동남권", gg_south: "경기 남부(경부축)", gg_west: "경기 서부", gg_north: "경기 북부", gg_east: "경기 동부", gg_outer: "경기 남부 외곽" };
   const EVENT = { FOMC: "미 연준 금리 결정(FOMC)", ECB: "유럽중앙은행 금리 결정", BOJ: "일본은행 금리 결정", EIA: "미 원유 재고 발표(EIA)", KCS: "관세청 10일 수출 발표" };
@@ -211,13 +211,13 @@
       "\"80% 범위\"는 평소 하루 움직임으로 계산한 폭이에요. 10번 중 8번은 이 안에서 끝난다는 뜻이고, 2번은 벗어나요.",
       "AI(Claude)는 계산 결과를 바꾸지 못하고 이유만 풀어 써요."]) ul.append(el("li", null, t));
     const ai = (AIVERDICT.rows() || []).filter(r => r.src === "ai"), t = el("table", "fu-tb"), tr = (tag, ...xs) => { const r = t.appendChild(el("tr")); for (const x of xs) r.append(el(tag, null, x)); };
-    tr("th", "언제까지", "지난 시험(1년 반, 안 본 날로)", "실제 성적(12/17부터)", "80% 범위 안");
+    tr("th", "언제까지", "지난 시험(어제 종가부터)", "9시 시작 가격부터", "실제 성적(12/17부터)", "80% 범위 안");
     for (const h of HZS) {
       const xs = ai.filter(r => r.horizon === h), g = xs.filter(r => r.outcome === 0 || r.outcome === 1), k = g.filter(r => r.outcome === 1).length, i = xs.filter(r => r.inR != null), ik = i.filter(r => r.inR).length;
-      tr("td", HNAME[h], TESTED[h], g.length ? `${g.length}번 중 ${k}번 맞음 (${Math.round(k / g.length * 100)}%)` : h === "1w" || h === "1m" ? "–" : "채점 전", i.length ? `${i.length}번 중 ${ik}번` : "채점 전");
+      tr("td", HNAME[h], TESTED[h], FCR.OPEN[h] ? `${FCR.OPEN[h].oc}% (거래 많은 ETF ${FCR.OPEN[h].liq}%)` : h === "1w" ? "안 재 봤음" : "–", g.length ? `${g.length}번 중 ${k}번 맞음 (${Math.round(k / g.length * 100)}%)` : h === "1w" || h === "1m" ? "–" : "채점 전", i.length ? `${i.length}번 중 ${ik}번` : "채점 전");
     }
     const w = el("div", "fu-tbw"); w.append(t); d.append(w);
-    d.append(el("small", "fu-muted", "동전 던지기는 50%예요. 같은 날 여러 상품이 함께 움직이므로 며칠 성적으로는 판단하기 일러요. 또 종가끼리 견준 것이라 아침 시작 가격에 이미 반영된 몫이 커서, 맞음이 곧 수익은 아니에요."));
+    d.append(el("small", "fu-muted", "동전 던지기는 50%예요. 같은 날 여러 상품이 함께 움직이므로 며칠 성적으로는 판단하기 일러요. 화면의 성적은 어제 종가부터 센 거예요. 아침 9시 시작 가격부터 세면 거의 동전에 가까워서, 맞음이 곧 수익은 아니에요."));
     return d;
   }
   function reBox() {
@@ -348,7 +348,7 @@
     if (fb) b.append(fb);
     return b;
   }
-  const proofTxt = f => `🧪 지난 시험: 이만큼 뚜렷했던 ${Number(f.proof.n).toLocaleString()}번 중 ${f.proof.hit}%가 맞았어요${f.proof.small ? "(시험 횟수 적음)" : ""}.`;
+  const proofTxt = f => `🧪 지난 시험: 이만큼 뚜렷했던 ${Number(f.proof.n).toLocaleString()}번 중 ${f.proof.hit}%가 맞았어요(어제 종가부터 셈)${f.proof.small ? "(시험 횟수 적음)" : ""}.`;
   function listView(ps) {
     const out = [], bar = el("div", "fl-kinds");
     for (const [k, t] of KINDS) { const b = btn(k === kind ? "on" : "", t, () => { kind = k; draw(); }); b.setAttribute("aria-pressed", String(k === kind)); bar.append(b); }
@@ -356,7 +356,7 @@
     const xs = kind === "re" ? [] : ps.filter(inKind), dir = xs.filter(p => p.top), fin = xs.filter(p => !p.top && Object.values(p.f).some(f => f.done && !f.hold)), unk = xs.filter(p => !p.top && !fin.includes(p));
     const hdRow = () => { const hd = el("div", "fl-hd"); hd.append(el("span", null, "상품 (누르면 이유)"), ...HZS.map(h => el("span", null, HNAME[h]))); return hd; };
     const boxOf = xs => { const box = el("div", "fl-list"); box.append(hdRow()); for (const p of xs) box.append(listRow(p)); return box; };
-    if (dir.length) out.push(boxOf(dir));
+    if (dir.length) out.push(FCR.openBox(dir.some(p => p.f["1d"] && !p.f["1d"].hold && !p.f["1d"].done) ? "1d" : "3d"), boxOf(dir));
     if (fin.length) out.push(...fold("listFin", `✅ 예측한 결과가 나온 상품 ${fin.length}개`, 0, fin, boxOf));
     if (unk.length) out.push(...fold("listUnk", `🤷 지금은 방향을 모르겠는 상품 ${unk.length}개`, dir.length || fin.length ? 0 : 15, unk, boxOf));
     if (!xs.length && kind !== "re") out.push(el("p", "fu-muted", find ? `'${find}' 이름이 들어간 상품이 없어요.` : "이 종류의 상품이 없어요."));
@@ -380,7 +380,7 @@
     sum.append(el("b", null, dir.length ? `방향이 보이는 상품 ${dir.length}개 (상승 ${up} · 하락 ${dir.length - up}), 모르겠음 ${unk.length}개` : live.length ? `방향을 말할 수 있는 상품이 없어요 (${unk.length}개 모두 모르겠음)` : "이 기간의 결과가 이미 나왔어요"));
     if (hz === "1w" || hz === "1m") sum.append(el("small", "fu-muted", `${hz === "1w" ? "1주일 뒤 방향은 해외·원자재 상품이 밤사이 아주 크게 움직인 날만 말해요(그런 날만 시험에서 맞았어요). 나머지는" : "한 달 뒤 방향은 여러 방법으로 시험해도 동전 던지기와 같아서 억지로 말하지 않아요. 대신"} 움직일 범위, AI 가 본 올리는 쪽·내리는 쪽 이유, 비슷했던 때의 기록을 보여 줘요.`));
     if (ev.length) sum.append(el("small", null, `🗓 그 사이 큰 일정: ${ev.join(" · ")}`));
-    out.push(sum);
+    out.push(sum); if (dir.length && FCR.OPEN[hz]) out.push(FCR.openBox(hz));
     for (const [g, t, sub] of [[dir, "🎯 방향이 보이는 상품", "확률이 높은 순"], [unk, "🤷 방향은 모르겠음", "비슷한 때 한쪽으로 더 기운 기록이 있는 순"], [fin, "✅ 결과가 나온 것", "오늘 장이 끝났어요"]]) {
       if (!g.length) continue;
       out.push(secH(t, sub), ...fold(`t${t}`, "이 묶음", g === dir ? 30 : 6, g, xs => { const box = el("div", "fl-tl"); for (const p of xs) box.append(timeRow(p)); return box; }));
