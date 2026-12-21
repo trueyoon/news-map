@@ -54,6 +54,8 @@
     for (const [name, code] of Object.entries(GG)) if (findName(t, name)) out.add(code);
     if (/경기\s?광주|광주시 [가-힣]*(?:동|읍|면) /.test(t)) out.add("41610");
     for (const [name, code] of Object.entries(PLACES)) if (findName(t, name)) out.add(code);
+    // "고덕"은 서울 강동구와 평택 두 곳 — 평택 고덕(국제)신도시 이야기면 평택으로(2026-12-21, 강동구 호재로 잘못 들어가던 것)
+    if (out.has("11740") && /평택|고덕 ?(?:국제)?신도시/.test(t) && !/강동|둔촌/.test(t)) { out.delete("11740"); out.add("41220"); }
     // 구 열쇠가 있으면 같은 시의 시 열쇠는 뺌(성남 + 분당구 → 분당구만)
     for (const c of [...out]) if (/^41\d\d[1-9]$/.test(c)) out.delete(`${c.slice(0, 4)}0`);
     return [...out];
