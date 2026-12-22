@@ -27,7 +27,7 @@
     { sel: "#market article.stk-tile", q: el => `${firstLine(el.querySelector(".lbl a") || el)} 요즘 왜 뉴스에 나와? 최근 공시·주가 흐름과 함께 정리해 줘` },
     { sel: "#market article.etf-tile", q: el => `${firstLine(el.querySelector(".lbl a") || el)} — 관련 뉴스 주제와 최근 값 흐름을 이어서 설명해 줘` },
     { sel: "#market article.tile:not(.stk-tile):not(.etf-tile)", q: el => `${firstLine(el.querySelector(".lbl") || el)} 요즘 왜 이렇게 움직였어? 관련 뉴스와 함께 알려 줘` },
-    { sel: "#market .dk-list li", q: el => `이 공시가 무슨 뜻인지 쉽게 설명하고, 과거 같은 종류 공시 뒤 주가는 어땠는지 알려 줘: ${firstLine(el.querySelector(".dk-top b") || el)} ${firstLine(el.querySelector(".dk-rep"))}` },
+    { sel: "#market .dk-list li", label: "🐾 묻기", q: el => `이 공시가 무슨 뜻인지 쉽게 설명하고, 과거 같은 종류 공시 뒤 주가는 어땠는지 알려 줘: ${firstLine(el.querySelector(".dk-top b") || el)} ${firstLine(el.querySelector(".dk-rep"))}` },
     { sel: "#aiFuture .fl-body", q: el => `이 AI 예측의 근거와 틀릴 수 있는 경우를 쉽게 설명해 줘: ${firstLine(el.parentElement.querySelector(".fl-nm b") || el)}` },
   ];
 
