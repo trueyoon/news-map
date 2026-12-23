@@ -265,6 +265,7 @@ main { flex: 1; display: flex; min-height: 0; }
 
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js" integrity="sha384-5+cfbwT0iiub6VsQAdn6yz16nr6sDiQoHx6tm4O8OVYXHYOxcffFmCJBL0dgdvGp" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js" integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
+<script src="news-cache.js"></script>
 <script>
 // ── 설정 ─────────────────────────────────────────────────────────────
 // 브라우저용 "공개 키"(sb_publishable_...)만 넣는다. 공개 키가 알려져도 괜찮은 이유:
@@ -1011,11 +1012,13 @@ async function load() {
   if (!items.length) $("count").textContent = t("loading");
   try {
     // 한국 소식은 따로 받아서, 세계 뉴스가 많아 한도에 걸려도 빠지지 않게 함
-    const [news, official, korea] = await Promise.all([
+    const full = () => Promise.all([
       fetchRows(() => base().neq("source_type", "official"), NEWS_CAP),
       fetchRows(() => base().eq("source_type", "official"), 5000),
       fetchRows(() => base().neq("source_type", "official").in("country", ["South Korea", "North Korea"]), 5000),
     ]);
+    // 브라우저에 보관한 것이 있으면 그 뒤에 들어온 것만 받음(news-cache.js, 2026-12-23 전송량 줄이기). 없으면 예전처럼 통째로
+    const [news, official, korea] = await (globalThis.NEWSCACHE ? NEWSCACHE.load(full, since) : full());
     if (seq !== loadSeq) return;                  // 그 사이 기간을 바꿔 새로 불렀으면 이 결과는 버림
     const seen = new Set();
     items = [...official, ...korea, ...news].filter(it => !seen.has(it.url) && seen.add(it.url)).map(prep).sort((a, b) => b._t - a._t);
