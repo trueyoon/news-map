@@ -41,11 +41,13 @@
   document.head.append(css);
 
   const by = lv => data.checks.filter(c => c.level === lv);
+  const limitOnly = () => by("bad").length > 0 && by("bad").every(c => c.limit);
+  const usage = () => { const c = data.checks.find(c => c.name === "이번 달 전송량"), m = /약 \d+%/.exec(c?.when || ""); return m ? `이번 달 전송량 ${m[0]} · ` : ""; };      // 무료 한도 5GB(2026-12-27)
   const backupAt = () => data.checks.find(c => c.id === "backup")?.when || "없음";
   function paintBtn() {
     if (!btn) return;
     const n = data ? by("bad").length : 0;
-    btn.hidden = !n; btn.textContent = `🚨 고장 ${n}곳`; btn.title = n ? by("bad").map(c => c.name).join(", ") : "";
+    btn.hidden = !n; btn.textContent = limitOnly() ? "📶 전송량 한도 가까움" : `🚨 고장 ${n}곳`; btn.title = n ? by("bad").map(c => c.name).join(", ") : "";
   }
   function render() {
     if (!pane) return;
@@ -55,7 +57,7 @@
     top.append(el("h3", null, "🩺 사이트 상태"), re, x); pane.replaceChildren(top);
     if (!data) { pane.append(el("p", "hl-sub", "점검하는 중이에요… (약 3초)")); return; }
     const bad = by("bad"), warn = by("warn"), ok = by("ok");
-    pane.append(el("div", "hl-sum", bad.length ? `🚨 멈춘 곳이 ${bad.length}곳 있어요` : "✅ 모두 정상이에요"));
+    pane.append(el("div", "hl-sum", limitOnly() ? "📶 이번 달 전송량이 한도에 가까워요" : bad.length ? `🚨 멈춘 곳이 ${bad.length}곳 있어요` : "✅ 모두 정상이에요"));
     pane.append(el("div", "hl-sub", `${new Date(data.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} 점검 · 마지막 백업 ${backupAt()} · 운영자에게만 보여요`));
     const card = (c, cls) => { const d = el("div", `hl-card ${cls}`); d.append(el("b", null, c.name), el("div", null, c.why)); if (c.effect) d.append(el("div", "hl-sub", `이런 점이 불편해요: ${c.effect}`)); return d; };
     bad.forEach(c => pane.append(card(c, "")));
@@ -76,7 +78,7 @@
   function fillLine(box) {
     const n = data ? by("bad").length : 0, b = el("button", null, "자세히"); b.type = "button";
     b.onclick = e => { e.stopPropagation(); globalThis.AICOST?.close?.(); toggle(true); };
-    box.replaceChildren(el("span", null, !data ? "🩺 사이트 상태 점검 중…" : `${n ? `🚨 멈춘 곳 ${n}곳` : "🩺 사이트 상태 정상"} · 마지막 백업 ${backupAt()}`), b);
+    box.replaceChildren(el("span", null, !data ? "🩺 사이트 상태 점검 중…" : `${limitOnly() ? "📶 전송량이 한도에 가까워요" : n ? `🚨 멈춘 곳 ${n}곳` : "🩺 사이트 상태 정상"} · ${usage()}마지막 백업 ${backupAt()}`), b);
   }
   // 💰 AI 비용 창이 다시 그려질 때 맨 아래에 한 줄
   function line(parent) { const box = parent.appendChild(el("div", "hl-line")); fillLine(box); if (!data) refresh(); }
